@@ -3,8 +3,10 @@ import { LoaderCircle } from "lucide-react";
 import { api } from "./services/api.js";
 import { Login } from "./pages/Login.jsx";
 import { Shell } from "./app/Shell.jsx";
+import { useRemoteNavigation } from "./hooks/useRemoteNavigation.js";
 
 function App() {
+  useRemoteNavigation();
   const [user, set] = useState(undefined),
     [message, say] = useState("");
   useEffect(() => {

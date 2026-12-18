@@ -105,6 +105,15 @@ button:disabled {
   outline: 2px solid #c1b4ff;
   outline-offset: 3px;
 }
+.remote :focus-visible,
+.remote .card:focus-visible .poster {
+  outline: 3px solid #cfbeff;
+  outline-offset: -3px;
+  box-shadow: 0 0 14px #9b74ff66;
+}
+.remote main :focus {
+  scroll-margin-block: 12px calc(var(--dock, 0px) + 12px);
+}
 svg {
   width: 1.32rem;
   height: 1.32rem;

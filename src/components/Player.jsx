@@ -1,4 +1,9 @@
 import { BITRATES_MBPS } from "../player/bitrates.js";
+import {
+  remoteKey,
+  moveFocus,
+  focusRemote,
+} from "../hooks/useRemoteNavigation.js";
 import { usePlayerGestures } from "../player/usePlayerGestures.js";
 import {
   ArrowLeft,
@@ -238,14 +243,58 @@ export default function Player({ item, user, prefs, restart, close, next }) {
   }, []);
   useEffect(() => {
     function keys(e) {
+      if (e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey) return;
+      const key = remoteKey(e);
       if (locked) {
-        if (e.key === "Escape") setLocked(false);
+        if (key === "Escape") setLocked(false);
         return;
       }
       if (e.key === " " && e.target.closest(".tracks")) return;
-      if (e.target.matches("select,input") && e.key !== "Escape") return;
+      const player = root.current;
+      const focused =
+        player.contains(e.target) &&
+        !player.classList.contains("hide") &&
+        e.target.matches("button,input");
+      const tracks = player.querySelector(".tracks");
+      if (key === "Enter" || key === "MediaPlayPause") {
+        wake();
+        if (key === "Enter" && focused && e.target.matches("button")) {
+          if (e.key === "Enter") return;
+          if (!e.repeat) e.target.click();
+        } else if (!e.repeat) toggle();
+        e.preventDefault();
+        return;
+      }
+      if (key.startsWith("Arrow")) {
+        wake();
+        if (
+          focused &&
+          e.target.matches("input") &&
+          ["ArrowLeft", "ArrowRight"].includes(key)
+        )
+          return;
+        const navigating =
+          focused && document.documentElement.classList.contains("remote");
+        if (tracks || navigating || key === "ArrowUp" || key === "ArrowDown") {
+          e.preventDefault();
+          document.documentElement.classList.add("remote");
+          if (tracks)
+            moveFocus(tracks, key, tracks.querySelector("[aria-pressed=true]"));
+          else if (!navigating)
+            focusRemote(player.querySelector(".failure button,.bar button"));
+          else if (
+            e.target.closest(".bar") &&
+            ["ArrowLeft", "ArrowRight"].includes(key)
+          )
+            moveFocus(e.target.closest(".bar"), key);
+          else moveFocus(player, key);
+          return;
+        }
+      }
+      if (e.target.matches("select,input") && key !== "Escape" && focused)
+        return;
       const v = video.current;
-      switch (e.key.toLowerCase()) {
+      switch (key.toLowerCase()) {
         case " ":
         case "k":
           if (!e.repeat) toggle();
@@ -263,8 +312,12 @@ export default function Player({ item, user, prefs, restart, close, next }) {
           v.muted = !v.muted;
           break;
         case "escape":
-          if (settings) menu(false);
-          else if (!document.fullscreenElement) exit();
+          if (settings) {
+            focusRemote(
+              player.querySelector('.track-picker [aria-expanded="true"]'),
+            );
+            menu(false);
+          } else if (!document.fullscreenElement) exit();
           break;
         default:
           return;

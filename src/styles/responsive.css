@@ -87,11 +87,72 @@
 @media (max-width: 700px) {
   :root {
     --side: 0px;
-    --pad: 4vw;
-    --gap: 3vw;
+    --pad: clamp(10px, 3vw, 16px);
+    --gap: clamp(8px, 2vw, 12px);
     --card: calc((100% - 2 * var(--gap)) / 3);
   }
+  .home,
+  .page {
+    padding-inline: var(--pad);
+  }
+  .page {
+    padding-top: var(--pad);
+  }
+  .page > h1 {
+    margin-bottom: 0.85rem;
+  }
+  .hero .backdrop {
+    width: calc(100% + 2 * var(--pad));
+  }
+  .home h2 {
+    margin-bottom: 0.55rem;
+  }
+  .rail,
+  .libraries {
+    margin-bottom: 0.9rem;
+  }
+  .tools {
+    margin-bottom: 1rem;
+  }
+  .tools,
+  .tools label,
+  .setting,
+  article {
+    gap: 0.6rem;
+  }
+  .tools label,
+  .tools select,
+  .setting select,
+  .setting button {
+    padding-inline: 0.65rem;
+    min-width: 0;
+  }
+  .tools input {
+    min-width: 0;
+  }
+  .pager,
+  .empty {
+    padding-block: 1.4rem;
+  }
+  .summary {
+    margin: 1rem 0 1.4rem;
+  }
+  .summary p {
+    margin-block: 0.6rem;
+  }
+  .summary .play {
+    padding-inline: 0.9rem;
+    gap: 0.45rem;
+  }
+  .setting,
+  article {
+    padding-block: 0.75rem;
+  }
+  .options > button {
+    margin-top: 0.75rem;
+  }
   .grid {
+    row-gap: 1rem;
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
   .libraries > div {
@@ -121,6 +182,19 @@
   }
   .login {
     background-position: 40% center;
+    padding: 4vh 6vw;
+  }
+  .login .brand {
+    margin-bottom: 1.75rem;
+  }
+  .login form p {
+    margin-bottom: 1rem;
+  }
+  .login .primary {
+    margin-top: 0.75rem;
+  }
+  .login form label {
+    margin-block: 0.85rem;
   }
   .summary .actions {
     flex-wrap: wrap;

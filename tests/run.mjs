@@ -270,6 +270,19 @@ try {
   await delay(850);
   await snapshot("home");
   console.log("Login and home OK");
+  await page.evaluate(() => document.activeElement.blur());
+  await page.keyboard.press("ArrowDown");
+  await see('aside a[href="#home"]:focus');
+  await page.keyboard.press("ArrowRight");
+  await see(".hero .play:focus");
+  await page.keyboard.press("ArrowDown");
+  await see(".rail .card:focus");
+  await page.keyboard.press("ArrowRight");
+  await see(".rail .card:nth-child(2):focus");
+  await page.keyboard.press("Enter");
+  await see(".details");
+  await page.keyboard.press("Escape");
+  await see(".hero");
   await btn("Add to watchlist");
   await see('[title="Remove from watchlist"]');
   await link("watchlist");
@@ -305,6 +318,29 @@ try {
       const v = document.querySelector("video");
       return v && !v.paused && v.currentTime >= 10 && v.readyState >= 2;
     });
+  await playing();
+  await page.keyboard.press("Enter");
+  await see(".resume-video");
+  await page.keyboard.press("ArrowDown");
+  await see('.bar button[title="Play"]:focus');
+  await page.keyboard.press("ArrowRight");
+  await see('.bar button[title="Back 10 seconds"]:focus');
+  for (let step = 0; step < 12; step++) {
+    if (await page.locator('[title="Bitrate"]:focus').count()) break;
+    await page.keyboard.press("ArrowRight");
+  }
+  await see('[title="Bitrate"]:focus');
+  await page.keyboard.press("Enter");
+  await page.keyboard.press("ArrowDown");
+  await see(".tracks button:focus");
+  await page.keyboard.press("Escape");
+  await see('[title="Bitrate"]:focus');
+  for (let step = 0; step < 12; step++) {
+    if (await page.locator('[title="Back 10 seconds"]:focus').count()) break;
+    await page.keyboard.press("ArrowLeft");
+  }
+  await page.keyboard.press("ArrowLeft");
+  await page.keyboard.press("Enter");
   await playing();
   await page.keyboard.down("k");
   await page.keyboard.down("k");

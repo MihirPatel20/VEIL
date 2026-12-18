@@ -143,9 +143,10 @@ aside .ae-account button {
   font-variant-numeric: tabular-nums;
 }
 @media (max-width: 700px) {
-  aside .menu.ae-account {
-    left: auto;
-    right: 10px;
-    bottom: 70px;
+  .ae-panel header {
+    padding: 0.7rem 1rem;
+  }
+  .ae-body {
+    padding: 1rem;
   }
 }

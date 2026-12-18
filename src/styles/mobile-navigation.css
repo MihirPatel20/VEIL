@@ -17,7 +17,7 @@ body:has(.mobile-drawer[open]) {
   }
   main .home,
   main .page {
-    padding-bottom: calc(var(--dock) + 1.5rem);
+    padding-bottom: calc(var(--dock) + 0.85rem);
   }
   body .toast {
     bottom: calc(var(--dock) + 12px);
@@ -102,9 +102,9 @@ body:has(.mobile-drawer[open]) {
 }
 .drawer-content {
   min-height: 100%;
-  padding: max(14px, env(safe-area-inset-top))
-    max(16px, env(safe-area-inset-right))
-    calc(24px + env(safe-area-inset-bottom)) 16px;
+  padding: max(10px, env(safe-area-inset-top))
+    max(12px, env(safe-area-inset-right))
+    calc(12px + env(safe-area-inset-bottom)) 12px;
 }
 .drawer-content > header,
 .drawer-profile {
@@ -122,8 +122,8 @@ body:has(.mobile-drawer[open]) {
   border-radius: 50%;
 }
 .drawer-profile {
-  margin: 18px 0;
-  padding: 12px;
+  margin: 10px 0;
+  padding: 9px;
   border: 1px solid #ffffff14;
   border-radius: 16px;
   background: #ffffff09;
@@ -134,7 +134,7 @@ body:has(.mobile-drawer[open]) {
   text-overflow: ellipsis;
 }
 .drawer-content h2 {
-  margin: 20px 12px 6px;
+  margin: 14px 9px 3px;
   color: #bfaafa;
   font-size: 11px;
   letter-spacing: 0.15em;
@@ -158,8 +158,8 @@ body:has(.mobile-drawer[open]) {
   justify-content: flex-start;
   align-items: center;
   min-height: 46px;
-  gap: 14px;
-  padding: 0 12px;
+  gap: 10px;
+  padding: 0 9px;
   font-size: 15px;
   font-weight: 450;
   color: #eeeef7;
