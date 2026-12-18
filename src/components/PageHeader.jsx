@@ -14,6 +14,7 @@ const CATEGORIES = {
   profile: "PREFERENCES",
   dashboard: "MANAGEMENT",
   metadata: "MANAGEMENT",
+  person: "CAST & CREW",
 };
 
 export function pageCategory(route) {

@@ -8,10 +8,11 @@ import {
   Tv,
   SlidersHorizontal,
   Copy,
+  Shuffle,
 } from "lucide-react";
-import { api } from "../services/api.js";
+import { api, list } from "../services/api.js";
 import { useSession, loadStored } from "../app/session.js";
-import { nav } from "../app/navigation.js";
+import { nav, itemPath } from "../app/navigation.js";
 import { useData } from "../hooks/useData.jsx";
 import SortPicker from "../components/SortPicker.jsx";
 import PageHeader, { pageCategory } from "../components/PageHeader.jsx";
@@ -30,7 +31,11 @@ function Browse({ route, id }) {
     [text, type] = useState(""),
     [term, search] = useState(""),
     [kind, setKind] = useState(""),
-    [sort, order] = useState("SortName");
+    [sort, order] = useState("SortName"),
+    [genre, setGenre] = useState(""),
+    [year, setYear] = useState(""),
+    [watched, setWatched] = useState(""),
+    [letter, setLetter] = useState("");
   const recentKey = JSON.stringify([
     "recent-searches",
     localStorage.server,
@@ -135,6 +140,38 @@ function Browse({ route, id }) {
     document.addEventListener("pointerdown", dismiss);
     return () => document.removeEventListener("pointerdown", dismiss);
   }, [searchOpen]);
+  const [facets] = useData(async () => {
+    if (!["movies", "tv", "library"].includes(route)) return null;
+    const [g, y] = await Promise.all([
+      api("/Genres", {
+        userId: user.Id,
+        includeItemTypes:
+          route === "movies"
+            ? "Movie"
+            : route === "tv"
+              ? "Series"
+              : "Movie,Series",
+        recursive: true,
+      }).catch(() => ({ Items: [] })),
+      api("/Years", {
+        userId: user.Id,
+        includeItemTypes:
+          route === "movies"
+            ? "Movie"
+            : route === "tv"
+              ? "Series"
+              : "Movie,Series",
+        recursive: true,
+      }).catch(() => ({ Items: [] })),
+    ]);
+    return {
+      genres: (g?.Items || []).map((x) => x.Name).filter(Boolean),
+      years: (y?.Items || [])
+        .map((x) => x.Name)
+        .filter(Boolean)
+        .sort((a, b) => Number(b) - Number(a)),
+    };
+  }, [route, user.Id]);
   if (!lib) return wait;
   const typed = text.trim().toLowerCase();
   const matchingRecent = typed
@@ -169,6 +206,29 @@ function Browse({ route, id }) {
       recursive: !!term || ["tvshows", "movies"].includes(lib.CollectionType),
     });
   if (route === "watchlist") query.isFavorite = true;
+  if (route === "person")
+    Object.assign(query, {
+      personIds: id,
+      includeItemTypes: "Movie,Series",
+      recursive: true,
+    });
+  if (genre) query.genres = genre;
+  if (year) query.years = year;
+  if (watched) query.filters = watched;
+  if (letter) query.nameStartsWith = letter;
+  async function surpriseMe() {
+    try {
+      const data = await list(user.Id, {
+        ...query,
+        limit: 1,
+        sortBy: "Random",
+      });
+      const pick = data?.Items?.[0];
+      if (pick) location.hash = itemPath(pick);
+    } catch {}
+  }
+  const showFacets = ["movies", "tv", "library"].includes(route);
+  const alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZ".split("");
   if (route === "history")
     Object.assign(query, {
       filters: "IsPlayed",
@@ -269,7 +329,94 @@ function Browse({ route, id }) {
           )}
         </div>
         {route !== "history" && <SortPicker value={sort} onChange={order} />}
+        {showFacets && (
+          <button
+            type="button"
+            className="shuffle-btn"
+            title="Surprise me"
+            aria-label="Surprise me"
+            onClick={surpriseMe}
+          >
+            <Shuffle size={17} />
+          </button>
+        )}
       </div>
+      {showFacets && (
+        <>
+          <div className="browse-filters" role="group" aria-label="Filters">
+            {facets?.genres?.length > 0 && (
+              <select
+                aria-label="Filter by genre"
+                value={genre}
+                onChange={(e) => setGenre(e.target.value)}
+              >
+                <option value="">All genres</option>
+                {facets.genres.map((g) => (
+                  <option key={g} value={g}>
+                    {g}
+                  </option>
+                ))}
+              </select>
+            )}
+            {facets?.years?.length > 0 && (
+              <select
+                aria-label="Filter by year"
+                value={year}
+                onChange={(e) => setYear(e.target.value)}
+              >
+                <option value="">All years</option>
+                {facets.years.map((y) => (
+                  <option key={y} value={y}>
+                    {y}
+                  </option>
+                ))}
+              </select>
+            )}
+            <select
+              aria-label="Filter by watched status"
+              value={watched}
+              onChange={(e) => setWatched(e.target.value)}
+            >
+              <option value="">All status</option>
+              <option value="IsUnplayed">Unwatched</option>
+              <option value="IsPlayed">Watched</option>
+            </select>
+            {(genre || year || watched || letter) && (
+              <button
+                type="button"
+                className="clear-filters"
+                onClick={() => {
+                  setGenre("");
+                  setYear("");
+                  setWatched("");
+                  setLetter("");
+                }}
+              >
+                Clear
+              </button>
+            )}
+          </div>
+          <div className="alpha-bar" role="group" aria-label="Jump to letter">
+            <button
+              type="button"
+              aria-pressed={!letter}
+              onClick={() => setLetter("")}
+            >
+              All
+            </button>
+            {alphabet.map((ch) => (
+              <button
+                key={ch}
+                type="button"
+                aria-pressed={letter === ch}
+                onClick={() => setLetter(letter === ch ? "" : ch)}
+              >
+                {ch}
+              </button>
+            ))}
+          </div>
+        </>
+      )}
       {route === "search" && (
         <div role="group" aria-label="Media type" className="media-filters">
           {mediaTypes.map(([id, label, Icon]) => (

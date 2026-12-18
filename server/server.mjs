@@ -43,7 +43,7 @@ function pathFor(s, raw) {
   return u.pathname + u.search;
 }
 const reads =
-  /^\/(Items(?:\/Latest|\/[\w-]+(?:\/Images\/(?:Primary|Backdrop|Logo|Thumb)(?:\/\d+)?|\/Download|\/Similar)?)?|UserViews|UserItems\/Resume|Shows\/(?:NextUp|[\w-]+\/(?:Seasons|Episodes))|Users\/Me|UserImage|Users\/[\w-]+\/Images\/Primary|Videos\/[\w-]+\/[\w.\/-]+|DisplayPreferences\/usersettings|MediaSegments\/[\w-]+)$/i;
+  /^\/(Items(?:\/Latest|\/[\w-]+(?:\/Images\/(?:Primary|Backdrop|Logo|Thumb)(?:\/\d+)?|\/Download|\/Similar|\/LocalTrailers|\/SpecialFeatures)?)?|Genres|Years|Studios|UserViews|UserItems\/Resume|Shows\/(?:NextUp|[\w-]+\/(?:Seasons|Episodes))|Users\/Me|UserImage|Users\/[\w-]+\/Images\/Primary|Videos\/[\w-]+\/[\w.\/-]+|DisplayPreferences\/usersettings|MediaSegments\/[\w-]+)$/i;
 async function serve(req, res) {
   res.setHeader("Cache-Control", "no-store");
   res.setHeader("X-Content-Type-Options", "nosniff");

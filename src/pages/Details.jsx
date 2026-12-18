@@ -361,7 +361,80 @@ function Details({ id }) {
       ) : (
         <p>This media type cannot be played by VEIL.</p>
       )}
+      {i.People?.length > 0 && <CastAndCrew people={i.People} />}
+      {(video || series) && <Extras id={id} play={play} />}
     </div>
+  );
+}
+function CastAndCrew({ people }) {
+  const list = people.slice(0, 18);
+  return (
+    <section className="cast-section">
+      <h2>Cast &amp; Crew</h2>
+      <div className="cast-track">
+        {list.map((p) => (
+          <a
+            key={p.Id + "-" + (p.Role || p.Type)}
+            className="cast-card"
+            href={"#person/" + p.Id}
+            title={p.Name}
+          >
+            <div className="cast-avatar">
+              <span>{(p.Name || "?")[0]}</span>
+              {p.PrimaryImageTag && (
+                <Artwork
+                  loading="lazy"
+                  src={"/jf/Items/" + p.Id + "/Images/Primary?maxWidth=260"}
+                  alt={p.Name}
+                />
+              )}
+            </div>
+            <b>{p.Name}</b>
+            <small>{p.Role || p.Type}</small>
+          </a>
+        ))}
+      </div>
+    </section>
+  );
+}
+function Extras({ id, play }) {
+  const { user } = useSession();
+  const [data] = useData(async () => {
+    const [trailers, specials] = await Promise.all([
+      api("/Items/" + id + "/LocalTrailers", { userId: user.Id }).catch(
+        () => [],
+      ),
+      api("/Items/" + id + "/SpecialFeatures", { userId: user.Id }).catch(
+        () => [],
+      ),
+    ]);
+    return {
+      trailers: Array.isArray(trailers) ? trailers : [],
+      specials: Array.isArray(specials) ? specials : [],
+    };
+  }, [id]);
+  if (!data || (!data.trailers.length && !data.specials.length)) return null;
+  const items = [
+    ...data.trailers.map((t) => ({ ...t, _kind: "Trailer" })),
+    ...data.specials.map((s) => ({ ...s, _kind: "Extra" })),
+  ];
+  return (
+    <section className="extras-section">
+      <h2>Trailers &amp; Extras</h2>
+      <div className="extras-row">
+        {items.map((x) => (
+          <button
+            key={x.Id}
+            className="extra-chip"
+            onClick={() => play(x, true)}
+          >
+            <Play size={15} fill="currentColor" />
+            <span>{x.Name || x._kind}</span>
+            <small>{x._kind}</small>
+          </button>
+        ))}
+      </div>
+    </section>
   );
 }
 function Similar({ id }) {

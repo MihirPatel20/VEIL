@@ -189,6 +189,7 @@ function Shell({ user, logout }) {
               "collections",
               "library",
               "history",
+              "person",
             ].includes(route) ? (
             <Browse route={route} id={id} />
           ) : ["settings", "profile", "downloads", "sources"].includes(
