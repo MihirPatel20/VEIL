@@ -104,7 +104,19 @@ const fixture = createServer(async (req, res) => {
     return res.end();
   }
   const list = (Items) => send({ Items, TotalRecordCount: Items.length });
-  if (path === "/Users/Me") return send(user);
+  if (path === "/Users/Me") return send({ ...user, Configuration: {} });
+  if (path === "/Users/Configuration") return send({});
+  if (path === "/DisplayPreferences/usersettings")
+    return send(
+      req.method === "POST"
+        ? {}
+        : { Id: "usersettings", Client: "veil", CustomPrefs: {} },
+    );
+  if (path === "/Genres" || path === "/Years" || path === "/Studios")
+    return list([]);
+  if (path.startsWith("/MediaSegments/")) return list([]);
+  if (path.endsWith("/LocalTrailers") || path.endsWith("/SpecialFeatures"))
+    return send([]);
   if (path === "/UserViews")
     return list([{ Name: "Cinema", Id: "lib", CollectionType: "movies" }]);
   if (path === "/UserItems/Resume") return list(items);
@@ -501,15 +513,17 @@ try {
   await see(".sort-options");
   await page.keyboard.press("Escape");
   await page.locator(".sort-options").waitFor({state:"detached"});
-  await click(".recent-searches div button:first-child");
+  await page.locator("[type=search]").click();
+  await click(".recent-dropdown-row button:first-child");
   assert.equal(await page.inputValue("[type=search]"), "Film 2");
   await page.fill("[type=search]", "Film 3");
   await page.press("[type=search]", "Enter");
   await page.fill("[type=search]", "");
+  await page.locator("[type=search]").click();
   await click('[aria-label="Remove Film 3"]');
-  assert.equal(await page.locator(".recent-searches div").count(), 1);
-  await click(".recent-searches header button");
-  await page.locator(".recent-searches").waitFor({ state: "detached" });
+  assert.equal(await page.locator(".recent-dropdown-row").count(), 1);
+  await click(".recent-dropdown header button");
+  await page.locator(".recent-dropdown").waitFor({ state: "detached" });
   await click(".mobile-tabs button");
   await see(".mobile-drawer[open]");
   if (process.env.SHOTS) await delay(600);
