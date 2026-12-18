@@ -55,8 +55,48 @@ input[type="range"] {
   padding: 0;
   accent-color: white;
 }
-.controls > input {
+.controls > input,
+.seek-wrap input {
   width: 100%;
+}
+.seek-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+.chapter-marker {
+  position: absolute;
+  top: 50%;
+  width: 2px;
+  height: 10px;
+  transform: translate(-50%, -50%);
+  border-radius: 1px;
+  background: rgba(216, 180, 254, 0.85);
+  pointer-events: none;
+  z-index: 1;
+}
+.player video::cue {
+  font-size: var(--sub-size, 1.1em);
+}
+.sub-size-setting {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.35rem 0.6rem 0.55rem;
+  border-bottom: 1px solid #ffffff14;
+  margin-bottom: 0.3rem;
+}
+.sub-size-setting span {
+  font-size: 0.78rem;
+  color: #a9a7bc;
+  margin-right: auto;
+}
+.sub-size-setting button {
+  width: auto;
+  padding: 0.25rem 0.55rem;
+  min-height: 28px;
+  font-size: 0.76rem;
+  border-radius: 999px;
 }
 .bar input {
   width: 6rem;

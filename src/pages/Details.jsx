@@ -163,7 +163,13 @@ function PlaybackPrefs({ target, user, prefs, update }) {
         : -1;
 
   function chooseTrack(key, raw) {
-    const val = key === "mediaSourceId" ? raw : Number(raw);
+    if (key === "mediaSourceId") {
+      const next = { mediaSourceId: raw, audio: undefined, sub: undefined };
+      setPicked(next);
+      saveStreamPrefs(user.Id, target.Id, next);
+      return;
+    }
+    const val = Number(raw);
     const next = { ...picked, [key]: val };
     setPicked(next);
     saveStreamPrefs(user.Id, target.Id, { [key]: val });
@@ -241,7 +247,8 @@ function Details({ id }) {
   const { user, patch, change, play, download, prefs, update } = useSession();
   const [data, wait] = useData(async () => {
     const q = { userId: user.Id },
-      item = await api("/Items/" + id, { ...q, fields });
+      detailFields = fields + ",MediaSources,People,Chapters",
+      item = await api("/Items/" + id, { ...q, fields: detailFields });
     let first = item;
     if (item.Type === "Series") {
       first =
@@ -251,14 +258,14 @@ function Details({ id }) {
             seriesId: id,
             limit: 1,
             enableResumable: true,
-            fields: fields + ",MediaStreams,MediaSources",
+            fields: detailFields,
           })
         ).Items[0] ||
         (
           await api("/Shows/" + id + "/Episodes", {
             ...q,
             limit: 1,
-            fields: fields + ",MediaStreams,MediaSources",
+            fields: detailFields,
           })
         ).Items[0];
     }

@@ -1,7 +1,7 @@
 function canPlay(mime) {
   try {
     const v = document.createElement("video");
-    return v.canPlayType(mime) !== "";
+    return v.canPlayType(mime) === "probably";
   } catch {
     return false;
   }
@@ -9,9 +9,13 @@ function canPlay(mime) {
 
 function device(rate, force) {
   const mp4Video = ["h264"];
-  if (canPlay('video/mp4; codecs="hev1.1.6.L93.B0"') || canPlay('video/mp4; codecs="hvc1.1.6.L93.B0"')) {
-    mp4Video.push("hevc");
-  }
+  const hevc8 =
+    canPlay('video/mp4; codecs="hev1.1.6.L93.B0"') ||
+    canPlay('video/mp4; codecs="hvc1.1.6.L93.B0"');
+  const hevc10 =
+    canPlay('video/mp4; codecs="hev1.2.4.L120.B0"') ||
+    canPlay('video/mp4; codecs="hvc1.2.4.L120.B0"');
+  if (hevc8 || hevc10) mp4Video.push("hevc");
   if (canPlay('video/mp4; codecs="av01.0.05M.08"')) {
     mp4Video.push("av1");
   }
@@ -24,6 +28,35 @@ function device(rate, force) {
   const webmVideo = ["vp8", "vp9"];
   if (canPlay('video/webm; codecs="av01.0.05M.08"')) {
     webmVideo.push("av1");
+  }
+
+  const codecProfiles = [
+    {
+      Type: "Video",
+      Codec: "h264",
+      Conditions: [
+        {
+          Condition: "LessThanEqual",
+          Property: "VideoBitDepth",
+          Value: "8",
+          IsRequired: false,
+        },
+      ],
+    },
+  ];
+  if (hevc8 || hevc10) {
+    codecProfiles.push({
+      Type: "Video",
+      Codec: "hevc",
+      Conditions: [
+        {
+          Condition: "LessThanEqual",
+          Property: "VideoBitDepth",
+          Value: hevc10 ? "10" : "8",
+          IsRequired: false,
+        },
+      ],
+    });
   }
 
   return {
@@ -60,20 +93,7 @@ function device(rate, force) {
         BreakOnNonKeyFrames: true,
       },
     ],
-    CodecProfiles: [
-      {
-        Type: "Video",
-        Codec: "h264",
-        Conditions: [
-          {
-            Condition: "LessThanEqual",
-            Property: "VideoBitDepth",
-            Value: "8",
-            IsRequired: false,
-          },
-        ],
-      },
-    ],
+    CodecProfiles: codecProfiles,
     SubtitleProfiles: [
       ...[
         "vtt",

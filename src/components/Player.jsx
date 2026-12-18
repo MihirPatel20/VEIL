@@ -61,7 +61,8 @@ export default function Player({
     [upcoming, queue] = useState(null),
     [speed, pace] = useState(1),
     [segments, setSegments] = useState([]),
-    [showStats, setShowStats] = useState(false);
+    [showStats, setShowStats] = useState(false),
+    [, setStatsTick] = useState(0);
   const {
     choice,
     choose,
@@ -252,9 +253,17 @@ export default function Player({
       document.body.style.overflow = "";
       removeEventListener("pagehide", stop);
       document.removeEventListener("fullscreenchange", sync);
+      if (document.pictureInPictureElement === video.current) {
+        document.exitPictureInPicture().catch(() => {});
+      }
       releaseOrientation();
     };
   }, []);
+  useEffect(() => {
+    if (!showStats) return;
+    const id = setInterval(() => setStatsTick((n) => n + 1), 1000);
+    return () => clearInterval(id);
+  }, [showStats]);
   useEffect(() => {
     let active = true;
     api("/MediaSegments/" + item.Id, { userId: user.Id })
@@ -458,6 +467,7 @@ export default function Player({
     <div
       className={"player " + (controls ? "" : "hide")}
       ref={root}
+      style={{ "--sub-size": prefs.subSize || "1.1em" }}
       onMouseMove={wake}
       onPointerDown={(e) => {
         wake();
@@ -658,17 +668,35 @@ export default function Player({
             <output className="bar-status">{hint}</output>
           )}
           {warning && <p>{warning}</p>}
-          <input
-            aria-label="Seek"
-            type="range"
-            value={time}
-            max={duration}
-            step=".1"
-            onChange={(e) => {
-              tick(+e.target.value);
-              jump(+e.target.value);
-            }}
-          />
+          <div className="seek-wrap">
+            {duration > 0 &&
+              chapters.map((ch, idx) => {
+                const posTicks = ch.StartPositionTicks || 0;
+                if (posTicks <= 0) return null;
+                const pct = (posTicks / T / duration) * 100;
+                if (pct <= 0 || pct >= 100) return null;
+                return (
+                  <span
+                    key={idx}
+                    className="chapter-marker"
+                    style={{ left: pct + "%" }}
+                    title={ch.Name || "Chapter " + (idx + 1)}
+                    aria-hidden="true"
+                  />
+                );
+              })}
+            <input
+              aria-label="Seek"
+              type="range"
+              value={time}
+              max={duration}
+              step=".1"
+              onChange={(e) => {
+                tick(+e.target.value);
+                jump(+e.target.value);
+              }}
+            />
+          </div>
           <div className="bar">
             <button title={paused ? "Play" : "Pause"} onClick={toggle}>
               {paused ? <Play fill="white" /> : <Pause fill="white" />}
@@ -759,6 +787,27 @@ export default function Player({
                             <button onClick={() => setZoom(1)}>
                               Reset zoom
                             </button>
+                          </div>
+                        )}
+                        {key === "sub" && updatePrefs && (
+                          <div className="sub-size-setting">
+                            <span>Size</span>
+                            {[
+                              ["0.9em", "Small"],
+                              ["1.1em", "Medium"],
+                              ["1.35em", "Large"],
+                            ].map(([size, name]) => (
+                              <button
+                                key={size}
+                                type="button"
+                                aria-pressed={(prefs.subSize || "1.1em") === size}
+                                onClick={() =>
+                                  updatePrefs({ ...prefs, subSize: size })
+                                }
+                              >
+                                {name}
+                              </button>
+                            ))}
                           </div>
                         )}
                         {!options.length && <small>No tracks available</small>}

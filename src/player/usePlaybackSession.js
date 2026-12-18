@@ -169,9 +169,13 @@ export function usePlaybackSession({
     }
     async function start() {
       const rate = (choice.rate || 160) * 1000000,
+        nonDefaultAudio =
+          choice.audio != null &&
+          info?.audios?.length > 0 &&
+          choice.audio !== (info.defaultAudio ?? info.audios[0].Index),
         force =
           choice.force ||
-          choice.audio != null ||
+          nonDefaultAudio ||
           (choice.sub >= 0 &&
             info?.subs.some((t) => t.Index === choice.sub && !textTrack(t)));
       const payload = {
@@ -212,9 +216,17 @@ export function usePlaybackSession({
       const streams = source.MediaStreams || [],
         audios = streams.filter((x) => x.Type === "Audio"),
         subs = streams.filter((x) => x.Type === "Subtitle");
+      const defaultAudio = source.DefaultAudioStreamIndex ?? audios[0]?.Index;
       audio =
-        choice.audio ?? source.DefaultAudioStreamIndex ?? audios[0]?.Index;
-      sub = choice.sub ?? source.DefaultSubtitleStreamIndex ?? -1;
+        choice.audio != null && audios.some((t) => t.Index === choice.audio)
+          ? choice.audio
+          : defaultAudio;
+      sub =
+        choice.sub === -1
+          ? -1
+          : choice.sub != null && subs.some((t) => t.Index === choice.sub)
+            ? choice.sub
+            : (source.DefaultSubtitleStreamIndex ?? -1);
       const selected = subs.find((t) => t.Index === sub);
       const direct =
         source.SupportsDirectPlay &&
@@ -234,6 +246,7 @@ export function usePlaybackSession({
         subs,
         audio,
         sub,
+        defaultAudio,
         method,
         container: source.Container,
         bitrate: source.Bitrate,
