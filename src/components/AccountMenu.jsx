@@ -70,10 +70,21 @@ function WebLink({ url, children }) {
     </a>
   );
 }
-function Dashboard({ web }) {
+function Dashboard({ web, user }) {
   const [data, wait, reload] = useRequest("dashboard");
+  const [actionMsg, setActionMsg] = useState("");
   if (!data) return wait;
   const playing = data.sessions.filter((s) => s.title).length;
+  async function trigger(endpoint, payload, okText) {
+    setActionMsg("Running…");
+    try {
+      await request(endpoint, { account: user.Id, ...payload });
+      setActionMsg(okText);
+      setTimeout(reload, 1200);
+    } catch (e) {
+      setActionMsg(e.message || "Action failed.");
+    }
+  }
   return (
     <>
       <div className="ae-row">
@@ -82,11 +93,19 @@ function Dashboard({ web }) {
           <br />
           <small>Jellyfin {data.version}</small>
         </div>
-        <button onClick={reload}>
-          <RefreshCw />
-          Refresh
-        </button>
+        <div style={{ display: "flex", gap: "0.45rem" }}>
+          <button
+            onClick={() => trigger("scan", {}, "Library scan started")}
+          >
+            Scan Libraries
+          </button>
+          <button onClick={reload}>
+            <RefreshCw />
+            Refresh
+          </button>
+        </div>
       </div>
+      {actionMsg && <p role="status">{actionMsg}</p>}
       <div className="ae-stats">
         {[
           [data.users, "Users"],
@@ -120,16 +139,28 @@ function Dashboard({ web }) {
       <details>
         <summary>Scheduled tasks ({data.tasks.length})</summary>
         {data.tasks.map((t, i) => (
-          <div className="ae-row" key={i}>
-            <span>{t.name}</span>
-            <small>
-              {t.state}
-              {t.progress != null
-                ? " · " + Math.round(t.progress) + "%"
-                : t.result
-                  ? " · Last run " + t.result
-                  : ""}
-            </small>
+          <div className="ae-row" key={t.id || i}>
+            <div>
+              <span>{t.name}</span>
+              <br />
+              <small>
+                {t.state}
+                {t.progress != null
+                  ? " · " + Math.round(t.progress) + "%"
+                  : t.result
+                    ? " · Last run " + t.result
+                    : ""}
+              </small>
+            </div>
+            {t.id && t.state !== "Running" && (
+              <button
+                onClick={() =>
+                  trigger("task", { id: t.id }, "Started: " + t.name)
+                }
+              >
+                Run
+              </button>
+            )}
           </div>
         ))}
       </details>
@@ -428,7 +459,7 @@ export default function AccountMenu({ user, logout, close }) {
           ) : !account.admin ? (
             <p>Administrator access required.</p>
           ) : panel === "Dashboard" ? (
-            <Dashboard web={account.web} />
+            <Dashboard web={account.web} user={user} />
           ) : (
             <Metadata user={user} web={account.web} />
           )}

@@ -134,12 +134,38 @@ export async function veilAdmin(req, res, { server, authorization }) {
         tasks: tasks
           .filter((x) => !x.IsHidden)
           .map((x) => ({
+            id: x.Id,
             name: x.Name,
             state: x.State,
             progress: x.CurrentProgressPercentage,
             result: x.LastExecutionResult?.Status,
           })),
       });
+    }
+    if (action === "POST scan") {
+      await call("/Library/Refresh", "POST");
+      return send(200, { ok: true });
+    }
+    if (action === "POST task") {
+      if (typeof input.id !== "string" || !/^[a-f\d]{32}$/i.test(input.id))
+        throw failure(400, "Invalid task ID.");
+      await call("/ScheduledTasks/Running/" + input.id, "POST");
+      return send(200, { ok: true });
+    }
+    if (action === "POST refresh-item") {
+      const id = input.id;
+      if (
+        typeof id !== "string" ||
+        !/^([a-f\d]{32}|[a-f\d]{8}(-[a-f\d]{4}){3}-[a-f\d]{12})$/i.test(id)
+      )
+        throw failure(400, "Invalid media ID.");
+      await call(
+        "/Items/" +
+          id +
+          "/Refresh?MetadataRefreshMode=Default&ImageRefreshMode=Default",
+        "POST",
+      );
+      return send(200, { ok: true });
     }
     if (action === "GET search") {
       const term = (url.searchParams.get("q") || "").trim().slice(0, 180);
