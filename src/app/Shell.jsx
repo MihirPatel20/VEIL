@@ -25,8 +25,62 @@ function Shell({ user, logout }) {
     ),
     [downloads, remember] = useState(() => loadStored(key + "-downloads", []));
   const pending = useRef(new Set());
+  const displayPrefsRef = useRef(null);
   const [route, rawId] = path.split("/");
   const id = /^[a-zA-Z0-9_-]+$/.test(rawId || "") ? rawId : undefined;
+  useEffect(() => {
+    let active = true;
+    api("/DisplayPreferences/usersettings", {
+      userId: user.Id,
+      client: "veil",
+    })
+      .then((dp) => {
+        if (!active || !dp) return;
+        displayPrefsRef.current = dp;
+        const raw = dp.CustomPrefs?.veil_prefs;
+        if (!raw) return;
+        const parsed = JSON.parse(raw);
+        if (!parsed || typeof parsed !== "object") return;
+        save((prev) => {
+          const merged = { ...prev, ...parsed };
+          try {
+            localStorage[key] = JSON.stringify(merged);
+          } catch {}
+          return merged;
+        });
+      })
+      .catch(() => {
+        // Keep localStorage preferences when server preferences are unavailable.
+      });
+    return () => {
+      active = false;
+    };
+  }, [user.Id, key]);
+  function updatePrefs(next) {
+    save(next);
+    try {
+      localStorage[key] = JSON.stringify(next);
+    } catch {}
+    const base = displayPrefsRef.current || {
+      Id: "usersettings",
+      Client: "veil",
+      CustomPrefs: {},
+    };
+    const payload = {
+      ...base,
+      CustomPrefs: {
+        ...(base.CustomPrefs || {}),
+        veil_prefs: JSON.stringify(next),
+      },
+    };
+    displayPrefsRef.current = payload;
+    api(
+      "/DisplayPreferences/usersettings",
+      { userId: user.Id, client: "veil" },
+      "POST",
+      payload,
+    ).catch(() => {});
+  }
   useEffect(() => {
     function change() {
       history.replaceState({ veil: true }, "");
@@ -109,10 +163,7 @@ function Shell({ user, logout }) {
         change,
         patch,
         prefs,
-        update: (v) => {
-          save(v);
-          localStorage[key] = JSON.stringify(v);
-        },
+        update: updatePrefs,
         download,
         downloads,
       }}
@@ -160,6 +211,7 @@ function Shell({ user, logout }) {
           {...playing}
           user={user}
           prefs={prefs}
+          updatePrefs={updatePrefs}
           close={close}
           next={play}
         />

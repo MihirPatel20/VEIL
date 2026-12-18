@@ -30,10 +30,19 @@ import {
 } from "lucide-react";
 import { useRef, useState, useEffect } from "react";
 import { usePlaybackSession } from "../player/usePlaybackSession.js";
+import { saveStreamPrefs } from "../player/streamPrefs.js";
 
 import { api, clock, position, title } from "../services/api.js";
 
-export default function Player({ item, user, prefs, restart, close, next }) {
+export default function Player({
+  item,
+  user,
+  prefs,
+  updatePrefs,
+  restart,
+  close,
+  next,
+}) {
   const video = useRef(),
     root = useRef(),
     pos = useRef(restart ? 0 : position(item)),
@@ -329,7 +338,13 @@ export default function Player({ item, user, prefs, restart, close, next }) {
     return () => removeEventListener("keydown", keys);
   });
   function select(k, value) {
-    choose({ ...choice, [k]: Number(value), force: false });
+    const num = Number(value);
+    if (k === "audio" || k === "sub") {
+      saveStreamPrefs(user.Id, item.Id, { [k]: num });
+    } else if (k === "rate" && updatePrefs) {
+      updatePrefs({ ...prefs, rate: num });
+    }
+    choose({ ...choice, [k]: num, force: false });
   }
   const tracks = (list = []) =>
     list.map((t) => [

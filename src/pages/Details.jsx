@@ -1,5 +1,5 @@
 import { Artwork } from "../components/Artwork.jsx";
-import { useState } from "react";
+import { Fragment, useEffect, useRef, useState } from "react";
 import {
   Download,
   Play,
@@ -8,8 +8,13 @@ import {
   EyeOff,
   RotateCcw,
   Star,
+  AudioLines,
+  Captions,
+  Signal,
 } from "lucide-react";
-import { api, fields, title, position, clock } from "../services/api.js";
+import { api, art, fields, title, position, clock } from "../services/api.js";
+import { BITRATES_MBPS } from "../player/bitrates.js";
+import { loadStreamPrefs, saveStreamPrefs } from "../player/streamPrefs.js";
 import { useSession } from "../app/session.js";
 import { go, itemPath } from "../app/navigation.js";
 import { useData } from "../hooks/useData.jsx";
@@ -20,6 +25,53 @@ import {
   PlayButton,
 } from "../components/MediaActions.jsx";
 import { Rail, Grid } from "../components/MediaList.jsx";
+
+function formatOverview(text) {
+  if (!text) return null;
+  return String(text)
+    .split(/<br\s*\/?>/i)
+    .map((part, idx) => (
+      <Fragment key={idx}>
+        {idx > 0 && <br />}
+        {idx > 0 ? part.replace(/^\s+/, "") : part}
+      </Fragment>
+    ));
+}
+
+function Overview({ text }) {
+  const ref = useRef(null);
+  const [expanded, setExpanded] = useState(false);
+  const [clamped, setClamped] = useState(false);
+
+  useEffect(() => {
+    const el = ref.current;
+    if (!el || expanded) return;
+    const check = () => setClamped(el.scrollHeight > el.clientHeight + 2);
+    check();
+    const ro = new ResizeObserver(check);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [text, expanded]);
+
+  if (!text) return null;
+  return (
+    <div className="overview-block">
+      <p ref={ref} className={expanded ? "overview-text" : "overview-text clamped"}>
+        {formatOverview(text)}
+      </p>
+      {(clamped || expanded) && (
+        <button
+          type="button"
+          className="read-more"
+          aria-expanded={expanded}
+          onClick={() => setExpanded((v) => !v)}
+        >
+          {expanded ? "Show less" : "Read more"}
+        </button>
+      )}
+    </div>
+  );
+}
 
 function Episodes({ series }) {
   const { user, play } = useSession(),
@@ -34,10 +86,10 @@ function Episodes({ series }) {
     () =>
       selected
         ? api("/Shows/" + series.Id + "/Episodes", {
-            ...q,
-            seasonId: selected,
-            fields,
-          })
+          ...q,
+          seasonId: selected,
+          fields,
+        })
         : null,
     [selected],
   );
@@ -58,34 +110,118 @@ function Episodes({ series }) {
       </select>
       {eps
         ? eps.Items.map((i) => (
-            <article key={i.Id}>
-              <button title={"Play " + i.Name} onClick={() => play(i)}>
-                <Artwork
-                  src={"/jf/Items/" + i.Id + "/Images/Primary?maxWidth=420"}
-                  alt=""
-                />
-                <Play fill="white" />
-              </button>
-              <a href={"#" + itemPath(i)}>
-                <h2>
-                  {i.IndexNumber}. {i.Name} {i.UserData?.Played && "✓"}
-                </h2>
-                <p>{i.Overview}</p>
-                {position(i) > 0 && (
-                  <small>Resume at {clock(position(i))}</small>
-                )}
-              </a>
-            </article>
-          ))
+          <article key={i.Id}>
+            <button title={"Play " + i.Name} onClick={() => play(i)}>
+              <Artwork
+                src={"/jf/Items/" + i.Id + "/Images/Primary?maxWidth=420"}
+                alt=""
+              />
+              <Play fill="white" />
+            </button>
+            <a href={"#" + itemPath(i)}>
+              <h2>
+                {i.IndexNumber}. {i.Name} {i.UserData?.Played && "✓"}
+              </h2>
+              <p>{formatOverview(i.Overview)}</p>
+              {position(i) > 0 && (
+                <small>Resume at {clock(position(i))}</small>
+              )}
+            </a>
+          </article>
+        ))
         : waiting}
     </section>
   );
 }
+function PlaybackPrefs({ target, user, prefs, update }) {
+  const streams =
+    target?.MediaSources?.[0]?.MediaStreams || target?.MediaStreams || [];
+  const audios = streams.filter((s) => s.Type === "Audio");
+  const subs = streams.filter((s) => s.Type === "Subtitle");
+  const [picked, setPicked] = useState(() =>
+    loadStreamPrefs(user.Id, target?.Id),
+  );
+  useEffect(() => {
+    setPicked(loadStreamPrefs(user.Id, target?.Id));
+  }, [user.Id, target?.Id]);
+
+  const audioVal =
+    picked.audio !== undefined && audios.some((t) => t.Index === picked.audio)
+      ? picked.audio
+      : (audios.find((t) => t.IsDefault)?.Index ?? audios[0]?.Index ?? "");
+  const subVal =
+    picked.sub !== undefined &&
+    (picked.sub === -1 || subs.some((t) => t.Index === picked.sub))
+      ? picked.sub
+      : prefs.subs
+        ? (subs.find((t) => t.IsDefault)?.Index ?? -1)
+        : -1;
+
+  function chooseTrack(key, raw) {
+    const val = Number(raw);
+    const next = { ...picked, [key]: val };
+    setPicked(next);
+    saveStreamPrefs(user.Id, target.Id, { [key]: val });
+  }
+
+  return (
+    <div className="playback-prefs" role="group" aria-label="Playback options">
+      {audios.length > 0 && (
+        <label className="pref-chip">
+          <AudioLines size={15} aria-hidden="true" />
+          <select
+            aria-label="Audio track"
+            value={audioVal}
+            onChange={(e) => chooseTrack("audio", e.target.value)}
+          >
+            {audios.map((t) => (
+              <option key={t.Index} value={t.Index}>
+                {t.DisplayTitle || t.Language || "Track " + t.Index}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
+      {subs.length > 0 && (
+        <label className="pref-chip">
+          <Captions size={15} aria-hidden="true" />
+          <select
+            aria-label="Subtitle track"
+            value={subVal}
+            onChange={(e) => chooseTrack("sub", e.target.value)}
+          >
+            <option value={-1}>Subtitles: Off</option>
+            {subs.map((t) => (
+              <option key={t.Index} value={t.Index}>
+                {t.DisplayTitle || t.Language || "Track " + t.Index}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
+      <label className="pref-chip">
+        <Signal size={15} aria-hidden="true" />
+        <select
+          aria-label="Bitrate"
+          value={Number(prefs.rate || 0)}
+          onChange={(e) => update({ ...prefs, rate: Number(e.target.value) })}
+        >
+          {BITRATES_MBPS.map((n) => (
+            <option key={n} value={n}>
+              {n ? n + " Mbps" : "Original preferred"}
+            </option>
+          ))}
+        </select>
+      </label>
+    </div>
+  );
+}
+
 function Details({ id }) {
-  const { user, patch, change, play, download } = useSession();
+  const { user, patch, change, play, download, prefs, update } = useSession();
   const [data, wait] = useData(async () => {
     const q = { userId: user.Id },
-      item = await api("/Items/" + id, q);
+      item = await api("/Items/" + id, { ...q, fields });
     let first = item;
     if (item.Type === "Series") {
       first =
@@ -95,50 +231,16 @@ function Details({ id }) {
             seriesId: id,
             limit: 1,
             enableResumable: true,
+            fields: fields + ",MediaStreams,MediaSources",
           })
         ).Items[0] ||
-        (await api("/Shows/" + id + "/Episodes", { ...q, limit: 1 })).Items[0];
-    }
-    if (
-      item &&
-      ["Movie", "Series", "Episode", "Video", "BoxSet"].includes(item.Type)
-    ) {
-      try {
-        const key = JSON.stringify([
-          "recently-opened",
-          localStorage.server,
-          user.Id,
-        ]);
-        const entry = {
-          Id: item.Id,
-          Name: item.Name,
-          SeriesName: item.SeriesName,
-          SeriesId: item.SeriesId,
-          Type: item.Type,
-          ProductionYear: item.ProductionYear,
-          ImageTags: item.ImageTags,
-          SeriesPrimaryImageTag: item.SeriesPrimaryImageTag,
-          ParentIndexNumber: item.ParentIndexNumber,
-          IndexNumber: item.IndexNumber,
-          RunTimeTicks: item.RunTimeTicks,
-          UserData: item.UserData,
-        };
-        const saved = JSON.parse(localStorage.getItem(key) || "null");
-        const legacy = JSON.parse(
-          localStorage.getItem(
-            JSON.stringify(["last-opened", localStorage.server, user.Id]),
-          ) || "null",
-        );
-        const prev = Array.isArray(saved)
-          ? saved
-          : legacy?.Id
-            ? [legacy]
-            : [];
-        const next = [entry, ...prev.filter((x) => x?.Id !== item.Id)];
-        localStorage.setItem(key, JSON.stringify(next));
-      } catch {
-        // Ignore storage errors when browser storage is disabled.
-      }
+        (
+          await api("/Shows/" + id + "/Episodes", {
+            ...q,
+            limit: 1,
+            fields: fields + ",MediaStreams,MediaSources",
+          })
+        ).Items[0];
     }
     return { item, first };
   }, [id]);
@@ -159,24 +261,25 @@ function Details({ id }) {
       >
         <ArrowLeft />
       </button>
-      <div className="summary">
-        {i.SeriesId && (
-          <a href={"#item/" + i.SeriesId}>
-            {i.SeriesName} · S{i.ParentIndexNumber} E{i.IndexNumber}
-          </a>
-        )}
-        <h1>{i.Name}</h1>
+      <div className="details-head">
+        <div className="summary">
+          {i.SeriesId && (
+            <a href={"#item/" + i.SeriesId}>
+              {i.SeriesName} · S{i.ParentIndexNumber} E{i.IndexNumber}
+            </a>
+          )}
+          <h1>{i.Name}</h1>
         <Meta item={i} />
         <p className="genres">
           {i.CommunityRating > 0 && (
             <>
               <Star />
-              {i.CommunityRating.toFixed(1)}　
+              {i.CommunityRating.toFixed(1)}
             </>
           )}
           {i.Genres?.join("  ·  ")}
         </p>
-        <p>{i.Overview}</p>
+        <Overview key={i.Id} text={i.Overview} />
         {series && target && <small>Next up · {title(target)}</small>}
         <div className="actions">
           {target && <PlayButton item={target} />}
@@ -211,6 +314,23 @@ function Details({ id }) {
             </>
           )}
         </div>
+          {target && (
+            <PlaybackPrefs
+              key={target.Id}
+              target={target}
+              user={user}
+              prefs={prefs}
+              update={update}
+            />
+          )}
+        </div>
+        {!i.SeriesId && i.ImageTags?.Logo && (
+          <Artwork
+            className="summary-logo"
+            src={art(i, "Logo", 900)}
+            alt=""
+          />
+        )}
       </div>
       {series ? (
         <Episodes series={i} />

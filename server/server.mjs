@@ -43,7 +43,7 @@ function pathFor(s, raw) {
   return u.pathname + u.search;
 }
 const reads =
-  /^\/(Items(?:\/Latest|\/[\w-]+(?:\/Images\/(?:Primary|Backdrop|Logo|Thumb)(?:\/\d+)?|\/Download|\/Similar)?)?|UserViews|UserItems\/Resume|Shows\/(?:NextUp|[\w-]+\/(?:Seasons|Episodes))|Users\/Me|UserImage|Users\/[\w-]+\/Images\/Primary|Videos\/[\w-]+\/[\w.\/-]+)$/i;
+  /^\/(Items(?:\/Latest|\/[\w-]+(?:\/Images\/(?:Primary|Backdrop|Logo|Thumb)(?:\/\d+)?|\/Download|\/Similar)?)?|UserViews|UserItems\/Resume|Shows\/(?:NextUp|[\w-]+\/(?:Seasons|Episodes))|Users\/Me|UserImage|Users\/[\w-]+\/Images\/Primary|Videos\/[\w-]+\/[\w.\/-]+|DisplayPreferences\/usersettings)$/i;
 async function serve(req, res) {
   res.setHeader("Cache-Control", "no-store");
   res.setHeader("X-Content-Type-Options", "nosniff");
@@ -146,7 +146,7 @@ async function serve(req, res) {
     : (["POST", "DELETE"].includes(method) &&
         /^\/User(Favorite|Played)Items\/[\w-]+$/.test(path)) ||
       (method === "POST" &&
-        /^\/(Items\/[\w-]+\/PlaybackInfo|Sessions\/Playing(\/(Progress|Stopped))?)$/.test(
+        /^\/(Items\/[\w-]+\/PlaybackInfo|Sessions\/Playing(\/(Progress|Stopped))?|DisplayPreferences\/usersettings)$/.test(
           path,
         )) ||
       (method === "DELETE" && path === "/Videos/ActiveEncodings");

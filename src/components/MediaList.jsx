@@ -6,10 +6,15 @@ import { useSession } from "../app/session.js";
 import { itemPath } from "../app/navigation.js";
 import { useData } from "../hooks/useData.jsx";
 
-function Card({ item: i, caption }) {
+function Card({ item: i, caption, onSelect }) {
   const p = Math.min(100, ((position(i) * T) / i.RunTimeTicks) * 100) || 0;
   return (
-    <a className="card" href={"#" + itemPath(i)} title={title(i)}>
+    <a
+      className="card"
+      href={"#" + itemPath(i)}
+      title={title(i)}
+      onClick={onSelect ? () => onSelect(i) : undefined}
+    >
       <div className="poster">
         <span>{i.SeriesName || i.Name}</span>
         <Artwork loading="lazy" src={art(i)} alt={title(i)} />
@@ -100,7 +105,7 @@ function Libraries({ items }) {
     </section>
   );
 }
-function Grid({ query, route }) {
+function Grid({ query, route, onSelect }) {
   const { user, patch } = useSession(),
     [page, set] = useState(0),
     limit = 42;
@@ -118,7 +123,7 @@ function Grid({ query, route }) {
       {items.length ? (
         <div className="grid">
           {items.map((i) => (
-            <Card key={i.Id} item={i} caption={route} />
+            <Card key={i.Id} item={i} caption={route} onSelect={onSelect} />
           ))}
         </div>
       ) : (

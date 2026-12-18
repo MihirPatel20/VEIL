@@ -89,6 +89,29 @@ function Browse({ route, id }) {
     localStorage.server,
     user.Id,
   ]);
+  function rememberOpened(item) {
+    if (!item?.Id || route !== "search") return;
+    const entry = {
+      Id: item.Id,
+      Name: item.Name,
+      SeriesName: item.SeriesName,
+      SeriesId: item.SeriesId,
+      Type: item.Type,
+      ProductionYear: item.ProductionYear,
+      ImageTags: item.ImageTags,
+      SeriesPrimaryImageTag: item.SeriesPrimaryImageTag,
+      ParentIndexNumber: item.ParentIndexNumber,
+      IndexNumber: item.IndexNumber,
+      RunTimeTicks: item.RunTimeTicks,
+      UserData: item.UserData,
+    };
+    const next = [entry, ...recentlyOpened.filter((x) => x.Id !== item.Id)];
+    try {
+      localStorage.setItem(recentOpenedKey, JSON.stringify(next));
+    } catch {
+      // Ignore storage errors when browser storage is disabled.
+    }
+  }
   const savedOpened = loadStored(recentOpenedKey, null);
   const recentlyOpened = Array.isArray(savedOpened)
     ? savedOpened.filter((x) => x?.Id)
@@ -173,11 +196,6 @@ function Browse({ route, id }) {
             <input
               type="search"
               value={text}
-              autoFocus={
-                route === "search" &&
-                !window.matchMedia("(max-width: 700px), (pointer: coarse)")
-                  .matches
-              }
               aria-label="Search titles"
               aria-expanded={showDropdown}
               placeholder={
@@ -285,7 +303,12 @@ function Browse({ route, id }) {
             if (e.target.closest(".grid a")) rememberSearch(term);
           }}
         >
-          <Grid key={JSON.stringify(query)} query={query} route={route} />
+          <Grid
+            key={JSON.stringify(query)}
+            query={query}
+            route={route}
+            onSelect={route === "search" ? rememberOpened : undefined}
+          />
         </div>
       )}
     </div>

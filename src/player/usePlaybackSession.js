@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import Hls from "hls.js";
 import { api, T, params } from "../services/api.js";
 import { device, textTrack } from "./deviceProfile.js";
+import { loadStreamPrefs } from "./streamPrefs.js";
 
 // A change in stream selection starts a new session. UI updates must not restart playback.
 export function usePlaybackSession({
@@ -16,11 +17,19 @@ export function usePlaybackSession({
   pos,
   speed,
 }) {
-  const [choice, choose] = useState({
-      audio: undefined,
-      sub: prefs.subs ? undefined : -1,
-      rate: prefs.rate,
-      force: false,
+  const [choice, choose] = useState(() => {
+      const saved = loadStreamPrefs(user.Id, item.Id);
+      return {
+        audio: saved.audio !== undefined ? Number(saved.audio) : undefined,
+        sub:
+          saved.sub !== undefined
+            ? Number(saved.sub)
+            : prefs.subs
+              ? undefined
+              : -1,
+        rate: prefs.rate,
+        force: false,
+      };
     }),
     [info, setInfo] = useState(null),
     [error, fail] = useState(""),
