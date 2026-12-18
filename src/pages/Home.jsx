@@ -35,6 +35,15 @@ function Hero({ items }) {
       onMouseLeave={() => hold(false)}
       onFocus={() => hold(true)}
       onBlur={() => hold(false)}
+      onTouchStart={(e) => (e.currentTarget.dataset.tx = e.touches[0].clientX)}
+      onTouchEnd={(e) => {
+        const start = Number(e.currentTarget.dataset.tx);
+        delete e.currentTarget.dataset.tx;
+        if (!Number.isFinite(start) || items.length < 2) return;
+        const dx = e.changedTouches[0].clientX - start;
+        if (Math.abs(dx) > 40)
+          set((idx + (dx < 0 ? 1 : -1) + items.length) % items.length);
+      }}
     >
       <Backdrop item={i} />
       <div className="heroBody" key={i.Id}>

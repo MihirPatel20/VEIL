@@ -10,7 +10,43 @@ main {
   isolation: isolate;
 }
 .page {
-  padding-top: 4vw;
+  padding-top: 3.2vw;
+}
+.page-header {
+  display: flex;
+  align-items: stretch;
+  gap: 14px;
+  margin-bottom: 1.5rem;
+  position: relative;
+}
+.page-header-accent {
+  width: 4px;
+  margin-block: 1px;
+  border-radius: 99px;
+  background: linear-gradient(180deg, #c084fc 0%, #7c3aed 100%);
+  box-shadow: 0 0 18px rgba(168, 85, 247, 0.45);
+  flex-shrink: 0;
+}
+.page-header-text {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 2px;
+}
+.page-header-category {
+  font-size: 0.68rem;
+  font-weight: 500;
+  letter-spacing: 0.22em;
+  text-transform: uppercase;
+  color: var(--soft);
+  line-height: 1.2;
+}
+.page-header h1 {
+  margin: 0;
+  font-size: clamp(1.9rem, 2.8vw, 2.75rem);
+  font-weight: 600;
+  line-height: 1.08;
+  letter-spacing: -0.025em;
 }
 .hero {
   height: 27.35vw;
@@ -21,7 +57,7 @@ main {
 }
 .backdrop {
   z-index: -1;
-  background: var(--bg) center/cover url("/veil-backdrop.webp");
+  background: transparent;
   animation: fade 0.7s;
 }
 .hero .backdrop {
@@ -31,9 +67,16 @@ main {
 }
 .backdrop img {
   object-position: center 38%;
+  opacity: 0;
+  transition: opacity 0.35s ease;
+}
+.backdrop img[data-loaded="true"] {
+  opacity: 1;
 }
 .backdrop:after {
   content: "";
+  opacity: 0;
+  transition: opacity 0.35s ease;
   background:
     linear-gradient(
       90deg,
@@ -50,6 +93,9 @@ main {
       #06090e55 35%,
       transparent 52%
     );
+}
+.backdrop:has(img[data-loaded="true"]):after {
+  opacity: 1;
 }
 .heroBody {
   animation: rise 0.55s;
@@ -173,25 +219,83 @@ main {
   position: relative;
   border-radius: 0.78rem;
   overflow: hidden;
-  background: var(--bg) center/cover url("/veil-backdrop.webp");
+  background: #0d0b16;
   display: grid;
   place-items: center;
   transition: 0.25s;
+}
+.poster::before {
+  content: "";
+  position: absolute;
+  inset: -35%;
+  z-index: 0;
+  pointer-events: none;
+  background:
+    radial-gradient(
+      circle at 26% 30%,
+      rgba(139, 92, 246, 0.55) 0%,
+      transparent 48%
+    ),
+    radial-gradient(
+      circle at 76% 72%,
+      rgba(109, 40, 217, 0.5) 0%,
+      transparent 52%
+    ),
+    radial-gradient(
+      circle at 72% 24%,
+      rgba(167, 139, 250, 0.34) 0%,
+      transparent 44%
+    ),
+    #0e0c18;
+  filter: blur(22px);
+  animation: poster-blob-drift 4.8s ease-in-out infinite alternate;
+  transition: opacity 0.3s ease;
+}
+.poster:has(img[data-loaded="true"])::before,
+.poster:has(img[hidden])::before {
+  opacity: 0;
+  animation: none;
+}
+.poster:has(img[hidden]) {
+  background: var(--bg) center/cover url("/veil-backdrop.webp");
+}
+.poster img {
+  opacity: 0;
+  z-index: 1;
+  transition: opacity 0.3s ease;
+}
+.poster img[data-loaded="true"] {
+  opacity: 1;
 }
 .poster:after,
 .libraries a:after {
   content: "";
   position: absolute;
   inset: 0;
+  z-index: 2;
+  pointer-events: none;
   border: 1px solid #ffffff23;
   border-radius: inherit;
   box-shadow: inset 0 -1.4rem 1.6rem -0.8rem #0009;
 }
 .poster span {
+  position: relative;
+  z-index: 1;
   font-size: 0.88rem;
   text-align: center;
   padding: 0.55rem;
   overflow-wrap: anywhere;
+}
+@keyframes poster-blob-drift {
+  0% {
+    transform: translate(-6%, -4%) scale(1.04) rotate(0deg);
+  }
+  50% {
+    transform: translate(6%, 5%) scale(1.16) rotate(8deg);
+  }
+  100% {
+    transform: translate(-3%, 7%) scale(1.08) rotate(-6deg);
+  }
 }
 .card:hover .poster,
 .card:focus-visible .poster,
@@ -209,7 +313,7 @@ main {
   background: #ffffff32;
   border-radius: 1rem;
   overflow: hidden;
-  z-index: 1;
+  z-index: 3;
   box-shadow: 0 0 0.6rem #000;
 }
 .progress div {
@@ -221,6 +325,7 @@ main {
   position: absolute;
   right: 0.4rem;
   top: 0.4rem;
+  z-index: 3;
   background: #05070ad9;
   border-radius: 50%;
   padding: 0.2rem;

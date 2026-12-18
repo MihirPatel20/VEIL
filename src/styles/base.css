@@ -14,7 +14,15 @@
   --pad: 4.15vw;
   --gap: 1.12vw;
   --card: calc((100% - 6 * var(--gap)) / 7);
-  --bg: #06090e;
+  --ambient-base: #08090f;
+  --ambient-purple: 124, 58, 237;
+  --ambient-indigo: 67, 56, 202;
+  --sidebar-bg: #07070e;
+  --sidebar-border: rgba(167, 139, 250, 0.12);
+  --nav-text: #b9bac8;
+  --nav-active-text: #ffffff;
+  --nav-active-accent: #a78bfa;
+  --bg: var(--ambient-base);
   --line: #ffffff14;
   --soft: #b6bbc5;
   font:

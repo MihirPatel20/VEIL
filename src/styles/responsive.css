@@ -87,8 +87,8 @@
 @media (max-width: 700px) {
   :root {
     --side: 0px;
-    --pad: clamp(10px, 3vw, 16px);
-    --gap: clamp(8px, 2vw, 12px);
+    --pad: 12px;
+    --gap: 8px;
     --card: calc((100% - 2 * var(--gap)) / 3);
   }
   .home,
@@ -98,8 +98,22 @@
   .page {
     padding-top: var(--pad);
   }
-  .page > h1 {
-    margin-bottom: 0.85rem;
+  .page-header {
+    gap: 10px;
+    margin-bottom: 12px;
+  }
+  .page-header-accent {
+    width: 3px;
+    margin-block: 1px;
+  }
+  .page-header-category {
+    font-size: 10px;
+    letter-spacing: 0.2em;
+  }
+  .page-header h1 {
+    margin: 0;
+    font-size: 28px;
+    line-height: 1.08;
   }
   .hero .backdrop {
     width: calc(100% + 2 * var(--pad));
@@ -165,11 +179,45 @@
     max-width: 40%;
   }
   .hero {
-    padding-bottom: 32px;
+    height: 230px;
+    padding-bottom: 24px;
+  }
+  .hero .backdrop {
+    height: 270px;
+  }
+  .heroBody {
+    gap: 8px;
+  }
+  .logo img {
+    max-height: 44px;
+    max-width: 65vw;
+  }
+  .logo h1 {
+    font-size: 1.35rem;
+  }
+  .meta {
+    font-size: 0.78rem;
+    gap: 2px;
+  }
+  .actions {
+    gap: 12px;
+  }
+  .play {
+    padding: 0.45rem 0.9rem;
+    font-size: 0.85rem;
+  }
+  .round {
+    width: 2rem;
+    height: 2rem;
   }
   .dots {
     bottom: 0;
     left: 50%;
+    gap: 5px;
+  }
+  .dots button {
+    width: 14px;
+    height: 3px;
   }
   .bar span {
     font-size: 0.7rem;

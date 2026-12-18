@@ -20,11 +20,13 @@ export default defineConfig({
   server: {
     host: true,
     port: 5173,
+    allowedHosts: ["rog-strix.tail1aac07.ts.net"],
     proxy,
   },
   preview: {
     host: true,
     port: 4173,
+    allowedHosts: ["rog-strix.tail1aac07.ts.net"],
     proxy,
   },
 });

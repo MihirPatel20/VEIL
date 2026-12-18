@@ -1,15 +1,35 @@
-import { useEffect, useState } from "react";
-import { Search, History, X } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import {
+  Search,
+  History,
+  X,
+  Sparkles,
+  Film,
+  Tv,
+  SlidersHorizontal,
+  Copy,
+} from "lucide-react";
 import { api } from "../services/api.js";
 import { useSession, loadStored } from "../app/session.js";
 import { nav } from "../app/navigation.js";
 import { useData } from "../hooks/useData.jsx";
-import { Grid } from "../components/MediaList.jsx";
+import SortPicker from "../components/SortPicker.jsx";
+import PageHeader, { pageCategory } from "../components/PageHeader.jsx";
+import { Card, Grid } from "../components/MediaList.jsx";
+
+const mediaTypes = [
+  ["", "All", Sparkles],
+  ["Movie", "Movies", Film],
+  ["Series", "TV Shows", Tv],
+  ["Episode", "Episodes", SlidersHorizontal],
+  ["BoxSet", "Collections", Copy],
+];
 
 function Browse({ route, id }) {
   const { user } = useSession(),
     [text, type] = useState(""),
     [term, search] = useState(""),
+    [kind, setKind] = useState(""),
     [sort, order] = useState("SortName");
   const recentKey = JSON.stringify([
     "recent-searches",
@@ -54,7 +74,51 @@ function Browse({ route, id }) {
     const t = setTimeout(() => search(text.trim()), 300);
     return () => clearTimeout(t);
   }, [text]);
+  const [isMobile, setIsMobile] = useState(
+    () => window.matchMedia("(max-width: 700px)").matches,
+  );
+  const [searchOpen, setSearchOpen] = useState(false);
+  const searchBoxRef = useRef(null);
+  const recentOpenedKey = JSON.stringify([
+    "recently-opened",
+    localStorage.server,
+    user.Id,
+  ]);
+  const legacyLastKey = JSON.stringify([
+    "last-opened",
+    localStorage.server,
+    user.Id,
+  ]);
+  const savedOpened = loadStored(recentOpenedKey, null);
+  const recentlyOpened = Array.isArray(savedOpened)
+    ? savedOpened.filter((x) => x?.Id)
+    : (() => {
+        const legacy = loadStored(legacyLastKey, null);
+        return legacy?.Id ? [legacy] : [];
+      })();
+  useEffect(() => {
+    const mq = window.matchMedia("(max-width: 700px)");
+    const onChange = (e) => setIsMobile(e.matches);
+    mq.addEventListener("change", onChange);
+    return () => mq.removeEventListener("change", onChange);
+  }, []);
+  useEffect(() => {
+    if (!searchOpen) return;
+    function dismiss(e) {
+      if (searchBoxRef.current && !searchBoxRef.current.contains(e.target)) {
+        setSearchOpen(false);
+      }
+    }
+    document.addEventListener("pointerdown", dismiss);
+    return () => document.removeEventListener("pointerdown", dismiss);
+  }, [searchOpen]);
   if (!lib) return wait;
+  const typed = text.trim().toLowerCase();
+  const matchingRecent = typed
+    ? recent.filter((q) => q.toLowerCase().includes(typed))
+    : recent;
+  const showDropdown =
+    route === "search" && searchOpen && matchingRecent.length > 0;
   const types = {
     movies: "Movie",
     tv: "Series",
@@ -62,7 +126,8 @@ function Browse({ route, id }) {
     history: "Movie,Episode,Video",
   };
   const query = {
-    includeItemTypes: types[route] || "Movie,Series,BoxSet,Video,Episode",
+    includeItemTypes:
+      kind || types[route] || "Movie,Series,BoxSet,Video,Episode",
     searchTerm: term,
     sortBy: sort,
     sortOrder: sort === "SortName" ? "Ascending" : "Descending",
@@ -88,77 +153,132 @@ function Browse({ route, id }) {
       sortOrder: "Descending",
     });
   return (
-    <div className="page">
-      <h1>
-        {lib.Name || nav.find((x) => x[0] === route)?.[1] || "Watch history"}
-      </h1>
+    <div className={route === "search" ? "page search-page" : "page"}>
+      <PageHeader
+        category={pageCategory(route)}
+        title={lib.Name || nav.find((x) => x[0] === route)?.[1] || "Watch History"}
+      />
       <div className="tools">
-        <label>
-          <Search />
-          <input
-            type="search"
-            value={text}
-            autoFocus={
-              route === "search" &&
-              !window.matchMedia("(max-width: 700px), (pointer: coarse)")
-                .matches
+        <div
+          className="search-field"
+          ref={searchBoxRef}
+          onBlur={(e) => {
+            if (!e.currentTarget.contains(e.relatedTarget)) {
+              setSearchOpen(false);
             }
-            placeholder="Search titles"
-            autoComplete="off"
-            enterKeyHint="search"
-            onKeyDown={(e) => {
-              if (e.key !== "Enter" || e.nativeEvent.isComposing) return;
-              rememberSearch(text);
-              search(text.trim());
-              e.currentTarget.blur();
-            }}
-            onChange={(e) => type(e.target.value)}
-          />
-        </label>
-        {route !== "history" && (
-          <select
-            aria-label="Sort"
-            value={sort}
-            onChange={(e) => order(e.target.value)}
-          >
-            <option value="SortName">Title A–Z</option>
-            <option value="DateCreated">Recently added</option>
-            <option value="PremiereDate">Release date</option>
-            <option value="CommunityRating">Top rated</option>
-          </select>
-        )}
-      </div>
-      {route === "search" && !text.trim() && recent.length > 0 ? (
-        <section className="recent-searches">
-          <header>
-            <h2>Recent searches</h2>
-            <button onClick={() => saveRecent([])}>Clear all</button>
-          </header>
-          {recent.map((q) => (
-            <div key={q}>
-              <button
-                onClick={() => {
-                  type(q);
-                  search(q);
-                  rememberSearch(q);
-                }}
-              >
-                <History size={18} />
-                <span>{q}</span>
-              </button>
-              <button
-                aria-label={"Remove " + q}
-                onClick={() => saveRecent(recent.filter((v) => v !== q))}
-              >
-                <X size={17} />
-              </button>
+          }}
+        >
+          <label>
+            <Search />
+            <input
+              type="search"
+              value={text}
+              autoFocus={
+                route === "search" &&
+                !window.matchMedia("(max-width: 700px), (pointer: coarse)")
+                  .matches
+              }
+              aria-label="Search titles"
+              aria-expanded={showDropdown}
+              placeholder={
+                route === "search" && !isMobile
+                  ? "Search movies, shows, collections and episodes..."
+                  : "Search titles"
+              }
+              autoComplete="off"
+              enterKeyHint="search"
+              onFocus={() => setSearchOpen(true)}
+              onKeyDown={(e) => {
+                if (e.key === "Escape") {
+                  setSearchOpen(false);
+                  return;
+                }
+                if (e.key !== "Enter" || e.nativeEvent.isComposing) return;
+                rememberSearch(text);
+                search(text.trim());
+                setSearchOpen(false);
+                e.currentTarget.blur();
+              }}
+              onChange={(e) => {
+                type(e.target.value);
+                setSearchOpen(true);
+              }}
+            />
+          </label>
+          {showDropdown && (
+            <div
+              className="recent-dropdown"
+              role="listbox"
+              aria-label="Recent searches"
+            >
+              <header>
+                <span>Recent searches</span>
+                <button
+                  type="button"
+                  onMouseDown={(e) => e.preventDefault()}
+                  onClick={() => saveRecent([])}
+                >
+                  Clear all
+                </button>
+              </header>
+              {matchingRecent.map((q) => (
+                <div className="recent-dropdown-row" key={q}>
+                  <button
+                    type="button"
+                    role="option"
+                    onMouseDown={(e) => e.preventDefault()}
+                    onClick={() => {
+                      type(q);
+                      search(q);
+                      rememberSearch(q);
+                      setSearchOpen(false);
+                    }}
+                  >
+                    <History size={16} />
+                    <span>{q}</span>
+                  </button>
+                  <button
+                    type="button"
+                    aria-label={"Remove " + q}
+                    onMouseDown={(e) => e.preventDefault()}
+                    onClick={() => saveRecent(recent.filter((v) => v !== q))}
+                  >
+                    <X size={15} />
+                  </button>
+                </div>
+              ))}
             </div>
+          )}
+        </div>
+        {route !== "history" && <SortPicker value={sort} onChange={order} />}
+      </div>
+      {route === "search" && (
+        <div role="group" aria-label="Media type" className="media-filters">
+          {mediaTypes.map(([id, label, Icon]) => (
+            <button
+              key={id}
+              aria-pressed={kind === id}
+              onClick={() => setKind(id)}
+            >
+              <Icon aria-hidden="true" />
+              <span>{label}</span>
+            </button>
           ))}
-        </section>
-      ) : route === "search" && !term ? (
-        <p>
-          Search movies, shows, collections and episodes across your libraries.
-        </p>
+        </div>
+      )}
+      {route === "search" && !term ? (
+        recentlyOpened.length > 0 ? (
+          <section className="recently-opened" aria-label="Recently opened">
+            <h2>Recently opened</h2>
+            <div className="grid">
+              {recentlyOpened.map((item) => (
+                <Card key={item.Id} item={item} caption="search" />
+              ))}
+            </div>
+          </section>
+        ) : (
+          <p className="search-hint">Search across your libraries.</p>
+        )
       ) : (
         <div
           onClickCapture={(e) => {

@@ -307,7 +307,16 @@ try {
   await link("settings");
   await click("input[type=checkbox]");
   await link("search");
+  await click(".sort-trigger");
+  await page.keyboard.press("ArrowDown");
+  await page.keyboard.press("Enter");
+  await see('[aria-label="Sort by Recently added"]');
   await page.fill("[type=search]", "Film 2");
+  await see(".grid a");
+  await click(".media-filters button:nth-child(3)");
+  await see('.grid a[href="#item/show"]');
+  await click(".media-filters button:first-child");
+  await see('.grid a[title="Film 2"]');
   await click(".grid a");
   console.log(
     "Watchlist, watched status, download, sources, collections, TV, settings, search OK",
@@ -488,6 +497,10 @@ try {
   }
   await page.setViewportSize({ width: 390, height: 820 });
   await click('.mobile-tabs a[href="#search"]');
+  await click(".sort-trigger");
+  await see(".sort-options");
+  await page.keyboard.press("Escape");
+  await page.locator(".sort-options").waitFor({state:"detached"});
   await click(".recent-searches div button:first-child");
   assert.equal(await page.inputValue("[type=search]"), "Film 2");
   await page.fill("[type=search]", "Film 3");

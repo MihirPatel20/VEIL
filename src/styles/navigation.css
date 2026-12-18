@@ -2,8 +2,12 @@ aside {
   position: fixed;
   inset: 0 auto 0 0;
   width: var(--side);
-  background: linear-gradient(150deg, #02040a, #01030a 60%, #030610);
-  border-right: 1px solid #ffffff0b;
+  background: linear-gradient(
+    180deg,
+    rgba(7, 8, 15, 0.82),
+    rgba(8, 9, 17, 0.72)
+  );
+  border-right: 1px solid rgba(167, 139, 250, 0.1);
   display: flex;
   flex-direction: column;
   padding: 4.15vh 1.75vw 5.6vh 2vw;
@@ -27,47 +31,61 @@ nav {
   scrollbar-width: none;
 }
 nav a {
-  color: #b5b6bf;
+  color: var(--nav-text);
   padding: 0 1.3vw;
   height: clamp(41px, 6.28vh, 4vw);
   gap: 1.16vw;
   font-weight: 350;
   border: 1px solid transparent;
-  border-radius: 0.78rem;
+  border-radius: 12px;
   margin-bottom: 0.12rem;
+  transition:
+    background 160ms ease,
+    color 160ms ease,
+    border-color 160ms ease;
 }
 nav a svg {
   width: 1.42rem;
   height: 1.42rem;
 }
 nav a:hover {
-  background: #ffffff0a;
-  color: white;
+  background: rgba(139, 92, 246, 0.07);
+  color: var(--nav-active-text);
 }
 nav a[aria-current] {
   font-weight: 500;
-  color: #f5faff;
-  background:
-    radial-gradient(ellipse at 25% 60%, #37266466, transparent 58%),
-    linear-gradient(115deg, #131821, #1b1e24);
-  border-color: #ffffff0c;
-  box-shadow:
-    inset 0 1px 8px #ffffff04,
-    0 0 18px #6945cb30;
+  color: var(--nav-active-text);
+  background: linear-gradient(
+    100deg,
+    rgba(var(--ambient-purple), 0.2),
+    rgba(255, 255, 255, 0.035)
+  );
+  border-color: rgba(167, 139, 250, 0.12);
 }
 nav a[aria-current] svg {
-  stroke: #f0ebff;
-  filter: drop-shadow(0 0 3px #ac9aff) drop-shadow(0 0 6px #7859ff);
+  color: #ede9fe;
+  stroke: currentColor;
+  filter:
+    drop-shadow(0 0 4px rgba(139, 92, 246, 0.65))
+    drop-shadow(0 0 8px rgba(var(--ambient-purple), 0.25));
 }
 .user {
   margin-top: auto;
   flex: none;
   justify-content: start;
-  background: #0002;
-  border-radius: 4rem;
+  background: rgba(255, 255, 255, 0.025);
+  border: 1px solid rgba(167, 139, 250, 0.14);
+  border-radius: 999px;
   padding: 0.35rem 0.9rem 0.35rem 0.48rem;
   z-index: 2;
   gap: 0.85rem;
+  transition:
+    background 160ms ease,
+    border-color 160ms ease;
+}
+.user:hover {
+  background: rgba(139, 92, 246, 0.08);
+  border-color: rgba(167, 139, 250, 0.3);
 }
 .user b {
   font-weight: 500;

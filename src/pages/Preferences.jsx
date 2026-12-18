@@ -5,6 +5,7 @@ import { useSession } from "../app/session.js";
 import { nav, go, itemPath } from "../app/navigation.js";
 import { useData } from "../hooks/useData.jsx";
 import { Avatar } from "../components/Sidebar.jsx";
+import PageHeader, { pageCategory } from "../components/PageHeader.jsx";
 import { Libraries } from "../components/MediaList.jsx";
 
 function Preferences({ route, logout }) {
@@ -25,7 +26,10 @@ function Preferences({ route, logout }) {
   );
   return (
     <div className="page">
-      <h1>{nav.find((x) => x[0] === route)?.[1] || "Profile"}</h1>
+      <PageHeader
+        category={pageCategory(route)}
+        title={nav.find((x) => x[0] === route)?.[1] || "Profile"}
+      />
       {route === "sources" ? (
         <>
           <p>{localStorage.server}</p>

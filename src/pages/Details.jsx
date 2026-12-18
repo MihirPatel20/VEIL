@@ -99,6 +99,47 @@ function Details({ id }) {
         ).Items[0] ||
         (await api("/Shows/" + id + "/Episodes", { ...q, limit: 1 })).Items[0];
     }
+    if (
+      item &&
+      ["Movie", "Series", "Episode", "Video", "BoxSet"].includes(item.Type)
+    ) {
+      try {
+        const key = JSON.stringify([
+          "recently-opened",
+          localStorage.server,
+          user.Id,
+        ]);
+        const entry = {
+          Id: item.Id,
+          Name: item.Name,
+          SeriesName: item.SeriesName,
+          SeriesId: item.SeriesId,
+          Type: item.Type,
+          ProductionYear: item.ProductionYear,
+          ImageTags: item.ImageTags,
+          SeriesPrimaryImageTag: item.SeriesPrimaryImageTag,
+          ParentIndexNumber: item.ParentIndexNumber,
+          IndexNumber: item.IndexNumber,
+          RunTimeTicks: item.RunTimeTicks,
+          UserData: item.UserData,
+        };
+        const saved = JSON.parse(localStorage.getItem(key) || "null");
+        const legacy = JSON.parse(
+          localStorage.getItem(
+            JSON.stringify(["last-opened", localStorage.server, user.Id]),
+          ) || "null",
+        );
+        const prev = Array.isArray(saved)
+          ? saved
+          : legacy?.Id
+            ? [legacy]
+            : [];
+        const next = [entry, ...prev.filter((x) => x?.Id !== item.Id)];
+        localStorage.setItem(key, JSON.stringify(next));
+      } catch {
+        // Ignore storage errors when browser storage is disabled.
+      }
+    }
     return { item, first };
   }, [id]);
   if (!data) return wait;

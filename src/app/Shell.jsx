@@ -1,3 +1,4 @@
+import AmbientBackground from "../components/AmbientBackground.jsx";
 import MobileNavigation from "../components/MobileNavigation.jsx";
 import Player from "../components/Player.jsx";
 import { useEffect, useState, useRef } from "react";
@@ -116,7 +117,8 @@ function Shell({ user, logout }) {
         downloads,
       }}
     >
-      <div inert={!!playing}>
+      <div className="veil-app-shell" inert={!!playing}>
+        <AmbientBackground />
         <Sidebar route={route} logout={logout} />
         <MobileNavigation
           routes={nav}

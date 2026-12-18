@@ -153,4 +153,4 @@ function Grid({ query, route }) {
   );
 }
 
-export { Rail, Libraries, Grid };
+export { Card, Rail, Libraries, Grid };

@@ -1,0 +1,115 @@
+:root {
+  --veil-background: #090a11;
+}
+
+/* Shared application layout */
+.veil-app-shell {
+  position: relative;
+  isolation: isolate;
+  min-height: 100dvh;
+  background: var(--veil-background);
+}
+
+/* Stationary decorative background */
+.veil-ambient {
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  overflow: hidden;
+  pointer-events: none;
+  user-select: none;
+  background: var(--veil-background);
+}
+
+/* Soft ambient lighting */
+.veil-ambient-light {
+  position: absolute;
+  inset: 0;
+  background:
+    radial-gradient(
+      ellipse at 28% 8%,
+      rgba(65, 57, 108, 0.16),
+      transparent 38%
+    ),
+    radial-gradient(
+      ellipse at 88% 38%,
+      rgba(48, 52, 87, 0.18),
+      transparent 35%
+    ),
+    radial-gradient(
+      ellipse at 90% 95%,
+      rgba(109, 40, 217, 0.1),
+      transparent 32%
+    ),
+    radial-gradient(
+      ellipse at 5% 80%,
+      rgba(76, 29, 149, 0.08),
+      transparent 30%
+    ),
+    linear-gradient(145deg, #10111a 0%, #090a11 45%, #0c0d16 100%);
+}
+
+/* Curved illuminated strips */
+.veil-ambient-strips {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0.85;
+  pointer-events: none;
+}
+
+.veil-ambient-strips--mobile {
+  display: none;
+}
+
+/* Keep screen edges dark */
+.veil-ambient-vignette {
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(
+    ellipse at 50% 45%,
+    transparent 35%,
+    rgba(0, 0, 0, 0.18) 100%
+  );
+}
+
+/* Page content must remain transparent */
+.veil-app-shell main {
+  background: transparent;
+}
+
+@media (max-width: 768px) {
+  .veil-ambient-light {
+    background:
+      radial-gradient(
+        ellipse at 70% 10%,
+        rgba(65, 57, 108, 0.16),
+        transparent 35%
+      ),
+      radial-gradient(
+        ellipse at 100% 65%,
+        rgba(109, 40, 217, 0.09),
+        transparent 32%
+      ),
+      radial-gradient(
+        ellipse at 0% 85%,
+        rgba(67, 56, 202, 0.08),
+        transparent 30%
+      ),
+      var(--veil-background);
+  }
+
+  .veil-ambient-strips--desktop {
+    display: none;
+  }
+
+  .veil-ambient-strips--mobile {
+    display: block;
+    opacity: 0.72;
+  }
+
+  .veil-ambient-vignette {
+    opacity: 0.6;
+  }
+}
