@@ -146,7 +146,7 @@ async function serve(req, res) {
     : (["POST", "DELETE"].includes(method) &&
         /^\/User(Favorite|Played)Items\/[\w-]+$/.test(path)) ||
       (method === "POST" &&
-        /^\/(Items\/[\w-]+\/PlaybackInfo|Sessions\/Playing(\/(Progress|Stopped))?|DisplayPreferences\/usersettings)$/.test(
+        /^\/(Items\/[\w-]+\/PlaybackInfo|Sessions\/Playing(\/(Progress|Stopped))?|DisplayPreferences\/usersettings|Users\/Configuration)$/.test(
           path,
         )) ||
       (method === "DELETE" && path === "/Videos/ActiveEncodings");

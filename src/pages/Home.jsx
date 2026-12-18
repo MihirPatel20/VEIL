@@ -78,6 +78,7 @@ function Home() {
   const {
     user: { Id: userId },
     patch,
+    prefs,
   } = useSession();
   const [data, fallback] = useData(
     async (signal) => {
@@ -103,6 +104,14 @@ function Home() {
         get("/Shows/NextUp").catch(() => null),
         api("/UserViews", { userId }),
       ]);
+      const seed = resume.Items?.[0];
+      const seedId = seed?.SeriesId || seed?.Id;
+      const because = seedId
+        ? await api("/Items/" + seedId + "/Similar", {
+            userId,
+            limit: 14,
+          }).catch(() => null)
+        : null;
       const featured = movies.Items.sort(
         (a, b) =>
           Number(!!b.BackdropImageTags?.length) -
@@ -114,19 +123,28 @@ function Home() {
         featured,
         next: next?.Items,
         views: views.Items,
+        becauseName: seed?.SeriesName || seed?.Name,
+        because: because?.Items,
       };
     },
     [userId],
   );
   if (!data) return fallback;
-  const { featured, resume, recent, next, views } = data;
+  const { featured, resume, recent, next, views, becauseName, because } = data;
   return (
     <div className={featured.length ? "home" : "page"}>
       {featured.length ? <Hero items={featured.map(patch)} /> : <h1>Home</h1>}
-      <Rail name="Continue Watching" items={resume} />
-      <Rail name="Recently Added" items={recent} />
-      <Rail name="Next Up" items={next} />
-      <Libraries items={views} />
+      {prefs.showResume !== false && (
+        <Rail name="Continue Watching" items={resume} />
+      )}
+      {prefs.showRecent !== false && (
+        <Rail name="Recently Added" items={recent} />
+      )}
+      {prefs.showNextUp !== false && <Rail name="Next Up" items={next} />}
+      {because?.length > 0 && becauseName && (
+        <Rail name={"Because You Watched " + becauseName} items={because} />
+      )}
+      {prefs.showLibraries !== false && <Libraries items={views} />}
     </div>
   );
 }
