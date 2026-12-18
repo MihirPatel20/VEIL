@@ -147,7 +147,10 @@ export async function veilAdmin(req, res, { server, authorization }) {
       return send(200, { ok: true });
     }
     if (action === "POST task") {
-      if (typeof input.id !== "string" || !/^[a-f\d]{32}$/i.test(input.id))
+      if (
+        typeof input.id !== "string" ||
+        !/^([a-f\d]{32}|[a-f\d]{8}(-[a-f\d]{4}){3}-[a-f\d]{12})$/i.test(input.id)
+      )
         throw failure(400, "Invalid task ID.");
       await call("/ScheduledTasks/Running/" + input.id, "POST");
       return send(200, { ok: true });

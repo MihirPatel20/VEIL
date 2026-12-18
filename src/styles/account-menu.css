@@ -135,6 +135,11 @@ aside .ae-account button {
   border-bottom: 1px solid #ffffff12;
   overflow-wrap: anywhere;
 }
+.ae-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+}
 .ae-row span {
   text-align: right;
 }

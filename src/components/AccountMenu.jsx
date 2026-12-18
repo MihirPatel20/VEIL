@@ -73,16 +73,24 @@ function WebLink({ url, children }) {
 function Dashboard({ web, user }) {
   const [data, wait, reload] = useRequest("dashboard");
   const [actionMsg, setActionMsg] = useState("");
+  const [busyAction, setBusyAction] = useState("");
+  const reloadTimer = useRef(null);
+  useEffect(() => () => clearTimeout(reloadTimer.current), []);
   if (!data) return wait;
   const playing = data.sessions.filter((s) => s.title).length;
-  async function trigger(endpoint, payload, okText) {
+  async function trigger(key, endpoint, payload, okText) {
+    if (busyAction) return;
+    setBusyAction(key);
     setActionMsg("Running…");
     try {
       await request(endpoint, { account: user.Id, ...payload });
       setActionMsg(okText);
-      setTimeout(reload, 1200);
+      clearTimeout(reloadTimer.current);
+      reloadTimer.current = setTimeout(reload, 1200);
     } catch (e) {
       setActionMsg(e.message || "Action failed.");
+    } finally {
+      setBusyAction("");
     }
   }
   return (
@@ -93,13 +101,16 @@ function Dashboard({ web, user }) {
           <br />
           <small>Jellyfin {data.version}</small>
         </div>
-        <div style={{ display: "flex", gap: "0.45rem" }}>
+        <div className="ae-actions">
           <button
-            onClick={() => trigger("scan", {}, "Library scan started")}
+            disabled={!!busyAction}
+            onClick={() =>
+              trigger("scan", "scan", {}, "Library scan started")
+            }
           >
-            Scan Libraries
+            {busyAction === "scan" ? "Starting…" : "Scan Libraries"}
           </button>
-          <button onClick={reload}>
+          <button disabled={!!busyAction} onClick={reload}>
             <RefreshCw />
             Refresh
           </button>
@@ -154,11 +165,17 @@ function Dashboard({ web, user }) {
             </div>
             {t.id && t.state !== "Running" && (
               <button
+                disabled={!!busyAction}
                 onClick={() =>
-                  trigger("task", { id: t.id }, "Started: " + t.name)
+                  trigger(
+                    "task:" + t.id,
+                    "task",
+                    { id: t.id },
+                    "Started: " + t.name,
+                  )
                 }
               >
-                Run
+                {busyAction === "task:" + t.id ? "Starting…" : "Run"}
               </button>
             )}
           </div>
@@ -225,10 +242,11 @@ function Quick({ user }) {
   );
 }
 function Editor({ id, user, back, web }) {
-  const [item, wait] = useRequest("item?id=" + encodeURIComponent(id));
+  const [item, wait, reload] = useRequest("item?id=" + encodeURIComponent(id));
   const [saved, save] = useState(null),
     [busy, setBusy] = useState(false),
-    [error, fail] = useState("");
+    [error, fail] = useState(""),
+    [notice, setNotice] = useState("");
   const entry = saved || item;
   async function submit(e) {
     e.preventDefault();
@@ -298,12 +316,37 @@ function Editor({ id, user, back, web }) {
           </fieldset>
           {error ? (
             <p role="alert">{error}</p>
+          ) : notice ? (
+            <p role="status">{notice}</p>
           ) : (
             saved && <p role="status">Last save confirmed by Jellyfin.</p>
           )}
-          <button disabled={busy} className="primary">
-            {busy ? "Saving…" : "Save changes"}
-          </button>
+          <div className="ae-actions">
+            <button disabled={busy} className="primary">
+              {busy ? "Saving…" : "Save changes"}
+            </button>
+            <button
+              type="button"
+              disabled={busy}
+              onClick={async () => {
+                setBusy(true);
+                fail("");
+                setNotice("");
+                try {
+                  await request("refresh-item", { id, account: user.Id });
+                  setNotice("Metadata refresh requested in Jellyfin.");
+                  reload();
+                } catch (e) {
+                  fail(e.message);
+                } finally {
+                  setBusy(false);
+                }
+              }}
+            >
+              <RefreshCw />
+              Refresh metadata
+            </button>
+          </div>
         </form>
       )}
       <WebLink url={web + "#/details?id=" + encodeURIComponent(id)}>
