@@ -26,10 +26,12 @@ function Shell({ user, logout }) {
     [downloads, remember] = useState(() => loadStored(key + "-downloads", []));
   const pending = useRef(new Set());
   const displayPrefsRef = useRef(null);
+  const dirtyKeysRef = useRef(new Set());
   const [route, rawId] = path.split("/");
   const id = /^[a-zA-Z0-9_-]+$/.test(rawId || "") ? rawId : undefined;
   useEffect(() => {
     let active = true;
+    dirtyKeysRef.current = new Set();
     api("/DisplayPreferences/usersettings", {
       userId: user.Id,
       client: "veil",
@@ -42,7 +44,10 @@ function Shell({ user, logout }) {
         const parsed = JSON.parse(raw);
         if (!parsed || typeof parsed !== "object") return;
         save((prev) => {
-          const merged = { ...prev, ...parsed };
+          const merged = { ...prev };
+          for (const [k, v] of Object.entries(parsed)) {
+            if (!dirtyKeysRef.current.has(k)) merged[k] = v;
+          }
           try {
             localStorage[key] = JSON.stringify(merged);
           } catch {}
@@ -57,7 +62,12 @@ function Shell({ user, logout }) {
     };
   }, [user.Id, key]);
   function updatePrefs(next) {
-    save(next);
+    save((prev) => {
+      for (const k of new Set([...Object.keys(prev), ...Object.keys(next)])) {
+        if (prev[k] !== next[k]) dirtyKeysRef.current.add(k);
+      }
+      return next;
+    });
     try {
       localStorage[key] = JSON.stringify(next);
     } catch {}

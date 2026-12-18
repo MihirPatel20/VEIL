@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { BITRATES_MBPS } from "../player/bitrates.js";
 import { Download, Settings, History, LogOut } from "lucide-react";
 import { api } from "../services/api.js";
@@ -10,35 +10,48 @@ import PageHeader, { pageCategory } from "../components/PageHeader.jsx";
 import { Libraries } from "../components/MediaList.jsx";
 
 function ServerLanguagePrefs({ user }) {
-  const cfg = user.Configuration || {};
-  const [audioLang, setAudioLang] = useState(
-    cfg.AudioLanguagePreference || "",
-  );
-  const [subLang, setSubLang] = useState(
-    cfg.SubtitleLanguagePreference || "",
-  );
-  const [subMode, setSubMode] = useState(cfg.SubtitleMode || "Default");
+  const [cfg, setCfg] = useState(() => user.Configuration || null);
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
   const [status, setStatus] = useState("");
 
+  useEffect(() => {
+    const controller = new AbortController();
+    setLoading(true);
+    api("/Users/Me", {}, "GET", undefined, controller.signal)
+      .then((me) => {
+        if (!controller.signal.aborted && me?.Configuration) {
+          setCfg(me.Configuration);
+        }
+      })
+      .catch(() => {})
+      .finally(() => {
+        if (!controller.signal.aborted) setLoading(false);
+      });
+    return () => controller.abort();
+  }, [user.Id]);
+
+  const audioLang = cfg?.AudioLanguagePreference || "";
+  const subLang = cfg?.SubtitleLanguagePreference || "";
+  const subMode = cfg?.SubtitleMode || "Default";
+
   async function save(patch) {
+    if (!cfg) {
+      setStatus("Could not load current Jellyfin profile settings.");
+      return;
+    }
+    const next = { ...cfg, ...patch };
+    setCfg(next);
+    setSaving(true);
     setStatus("Saving…");
     try {
-      const next = {
-        ...cfg,
-        AudioLanguagePreference: audioLang,
-        SubtitleLanguagePreference: subLang,
-        SubtitleMode: subMode,
-        ...patch,
-      };
-      await api(
-        "/Users/Configuration",
-        { userId: user.Id },
-        "POST",
-        next,
-      );
+      await api("/Users/Configuration", { userId: user.Id }, "POST", next);
       setStatus("Saved to Jellyfin profile");
     } catch {
+      setCfg(cfg);
       setStatus("Could not update Jellyfin profile");
+    } finally {
+      setSaving(false);
     }
   }
 
@@ -54,16 +67,16 @@ function ServerLanguagePrefs({ user }) {
     ["zho", "Chinese"],
   ];
 
+  const disabled = loading || saving || !cfg;
+
   return (
     <>
       <label className="setting">
         Preferred audio language
         <select
+          disabled={disabled}
           value={audioLang}
-          onChange={(e) => {
-            setAudioLang(e.target.value);
-            save({ AudioLanguagePreference: e.target.value });
-          }}
+          onChange={(e) => save({ AudioLanguagePreference: e.target.value })}
         >
           {langs.map(([code, label]) => (
             <option key={code} value={code}>
@@ -75,11 +88,9 @@ function ServerLanguagePrefs({ user }) {
       <label className="setting">
         Preferred subtitle language
         <select
+          disabled={disabled}
           value={subLang}
-          onChange={(e) => {
-            setSubLang(e.target.value);
-            save({ SubtitleLanguagePreference: e.target.value });
-          }}
+          onChange={(e) => save({ SubtitleLanguagePreference: e.target.value })}
         >
           {langs.map(([code, label]) => (
             <option key={code} value={code}>
@@ -91,11 +102,9 @@ function ServerLanguagePrefs({ user }) {
       <label className="setting">
         Subtitle mode
         <select
+          disabled={disabled}
           value={subMode}
-          onChange={(e) => {
-            setSubMode(e.target.value);
-            save({ SubtitleMode: e.target.value });
-          }}
+          onChange={(e) => save({ SubtitleMode: e.target.value })}
         >
           <option value="Default">Default</option>
           <option value="Always">Always</option>
@@ -104,7 +113,7 @@ function ServerLanguagePrefs({ user }) {
           <option value="None">None</option>
         </select>
       </label>
-      {status && <small>{status}</small>}
+      {status && <small role="status">{status}</small>}
     </>
   );
 }
@@ -199,6 +208,19 @@ function Preferences({ route, logout }) {
                     update({
                       ...prefs,
                       showNextUp: prefs.showNextUp === false,
+                    })
+                  }
+                />
+              </label>
+              <label className="setting">
+                Show Because You Watched on Home
+                <input
+                  type="checkbox"
+                  checked={prefs.showBecause !== false}
+                  onChange={() =>
+                    update({
+                      ...prefs,
+                      showBecause: prefs.showBecause === false,
                     })
                   }
                 />

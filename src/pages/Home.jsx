@@ -80,6 +80,11 @@ function Home() {
     patch,
     prefs,
   } = useSession();
+  const showResume = prefs.showResume !== false;
+  const showRecent = prefs.showRecent !== false;
+  const showNextUp = prefs.showNextUp !== false;
+  const showBecause = prefs.showBecause !== false;
+  const showLibraries = prefs.showLibraries !== false;
   const [data, fallback] = useData(
     async (signal) => {
       const get = (path, q = {}) =>
@@ -91,27 +96,32 @@ function Home() {
           signal,
         );
       const [resume, recent, movies, next, views] = await Promise.all([
-        get("/UserItems/Resume", { mediaTypes: "Video" }),
-        get("/Items/Latest", {
-          includeItemTypes: "Movie,Series,Episode,Video",
-          groupItems: true,
-        }),
+        showResume || showBecause
+          ? get("/UserItems/Resume", { mediaTypes: "Video" })
+          : { Items: [] },
+        showRecent
+          ? get("/Items/Latest", {
+              includeItemTypes: "Movie,Series,Episode,Video",
+              groupItems: true,
+            })
+          : [],
         list(
           userId,
           { includeItemTypes: "Movie", limit: 24, sortBy: "Random" },
           signal,
         ),
-        get("/Shows/NextUp").catch(() => null),
-        api("/UserViews", { userId }),
+        showNextUp ? get("/Shows/NextUp").catch(() => null) : null,
+        showLibraries ? api("/UserViews", { userId }) : { Items: [] },
       ]);
       const seed = resume.Items?.[0];
       const seedId = seed?.SeriesId || seed?.Id;
-      const because = seedId
-        ? await api("/Items/" + seedId + "/Similar", {
-            userId,
-            limit: 14,
-          }).catch(() => null)
-        : null;
+      const because =
+        showBecause && seedId
+          ? await api("/Items/" + seedId + "/Similar", {
+              userId,
+              limit: 14,
+            }).catch(() => null)
+          : null;
       const featured = movies.Items.sort(
         (a, b) =>
           Number(!!b.BackdropImageTags?.length) -
@@ -127,24 +137,20 @@ function Home() {
         because: because?.Items,
       };
     },
-    [userId],
+    [userId, showResume, showRecent, showNextUp, showBecause, showLibraries],
   );
   if (!data) return fallback;
   const { featured, resume, recent, next, views, becauseName, because } = data;
   return (
     <div className={featured.length ? "home" : "page"}>
       {featured.length ? <Hero items={featured.map(patch)} /> : <h1>Home</h1>}
-      {prefs.showResume !== false && (
-        <Rail name="Continue Watching" items={resume} />
-      )}
-      {prefs.showRecent !== false && (
-        <Rail name="Recently Added" items={recent} />
-      )}
-      {prefs.showNextUp !== false && <Rail name="Next Up" items={next} />}
-      {because?.length > 0 && becauseName && (
+      {showResume && <Rail name="Continue Watching" items={resume} />}
+      {showRecent && <Rail name="Recently Added" items={recent} />}
+      {showNextUp && <Rail name="Next Up" items={next} />}
+      {showBecause && because?.length > 0 && becauseName && (
         <Rail name={"Because You Watched " + becauseName} items={because} />
       )}
-      {prefs.showLibraries !== false && <Libraries items={views} />}
+      {showLibraries && <Libraries items={views} />}
     </div>
   );
 }
