@@ -1,0 +1,10 @@
+node_modules/
+dist/
+.vite/
+.env*
+*.log
+backups/
+prompt-context.txt
+.DS_Store
+Thumbs.db
+.generatecontextrc.json

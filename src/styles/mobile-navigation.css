@@ -1,0 +1,189 @@
+.mobile-tabs {
+  display: none;
+}
+body:has(.mobile-drawer[open]) {
+  overflow: hidden;
+}
+@media (max-width: 700px), (pointer: coarse) and (max-width: 960px) {
+  :root {
+    --side: 0px;
+    --dock: calc(66px + env(safe-area-inset-bottom, 0px));
+  }
+  body aside {
+    display: none;
+  }
+  body main {
+    margin-left: 0;
+  }
+  main .home,
+  main .page {
+    padding-bottom: calc(var(--dock) + 1.5rem);
+  }
+  body .toast {
+    bottom: calc(var(--dock) + 12px);
+  }
+  nav.mobile-tabs {
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    position: fixed;
+    inset: auto 0 0;
+    z-index: 5;
+    margin: 0;
+    padding: 5px max(4px, env(safe-area-inset-right))
+      calc(5px + env(safe-area-inset-bottom))
+      max(4px, env(safe-area-inset-left));
+    background: #0b0a13f5;
+    border-top: 1px solid #ded4ff20;
+    box-shadow: 0 -8px 24px #05040b40;
+    backdrop-filter: blur(20px);
+  }
+  .mobile-tabs > :is(a, button) {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    position: relative;
+    gap: 4px;
+    min-width: 0;
+    height: 55px;
+    background: none;
+    border: 0;
+    margin: 0;
+    padding: 0;
+    box-shadow: none;
+    color: #aaa9b9;
+    font-size: clamp(10px, 2.85vw, 12px);
+    font-weight: 550;
+    white-space: nowrap;
+  }
+  .mobile-tabs svg {
+    width: 22px;
+    height: 22px;
+    stroke-width: 1.8;
+  }
+  .mobile-tabs > :is([aria-current], .selected, [aria-expanded="true"]) {
+    color: #d2c4ff;
+    background: radial-gradient(ellipse at top, #9273ff33, transparent 74%);
+  }
+  .mobile-tabs
+    > :is([aria-current], .selected, [aria-expanded="true"])::before {
+    content: "";
+    position: absolute;
+    top: -5px;
+    width: 30px;
+    height: 3px;
+    border-radius: 4px;
+    background: #b59aff;
+    box-shadow: 0 2px 12px #ab8aff99;
+  }
+  .mobile-tabs > :is([aria-current], .selected) svg {
+    stroke: currentColor;
+    filter: drop-shadow(0 0 6px #9879ff70);
+  }
+}
+.mobile-drawer {
+  position: fixed;
+  inset: 0 0 0 auto;
+  margin: 0;
+  padding: 0;
+  width: min(70vw, 320px);
+  max-width: none;
+  height: 100dvh;
+  max-height: none;
+  background: linear-gradient(155deg, #201936, #0e0e19 32%, #0a0a10);
+  color: white;
+  border: 0;
+  border-left: 1px solid #ffffff1c;
+  overscroll-behavior: contain;
+}
+.mobile-drawer::backdrop {
+  background: #03020aba;
+  backdrop-filter: blur(5px);
+}
+.drawer-content {
+  min-height: 100%;
+  padding: max(14px, env(safe-area-inset-top))
+    max(16px, env(safe-area-inset-right))
+    calc(24px + env(safe-area-inset-bottom)) 16px;
+}
+.drawer-content > header,
+.drawer-profile {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.drawer-content > header {
+  justify-content: space-between;
+}
+.drawer-content > header button {
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border-radius: 50%;
+}
+.drawer-profile {
+  margin: 18px 0;
+  padding: 12px;
+  border: 1px solid #ffffff14;
+  border-radius: 16px;
+  background: #ffffff09;
+}
+.drawer-profile strong {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.drawer-content h2 {
+  margin: 20px 12px 6px;
+  color: #bfaafa;
+  font-size: 11px;
+  letter-spacing: 0.15em;
+  text-transform: uppercase;
+  font-weight: 650;
+}
+.drawer-content nav {
+  margin: 0;
+  display: grid;
+}
+.drawer-content .menu.ae-account {
+  position: static;
+  padding: 0;
+  background: none;
+  box-shadow: none;
+  border: 0;
+}
+.drawer-content nav a,
+.drawer-content .ae-account button {
+  display: flex;
+  justify-content: flex-start;
+  align-items: center;
+  min-height: 46px;
+  gap: 14px;
+  padding: 0 12px;
+  font-size: 15px;
+  font-weight: 450;
+  color: #eeeef7;
+}
+.drawer-content :is(nav, .ae-account) svg {
+  width: 20px;
+  height: 20px;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .mobile-drawer[open]::backdrop {
+    animation: drawer-blur 0.2s ease-out;
+  }
+  @keyframes drawer-blur {
+    from {
+      background-color: transparent;
+      backdrop-filter: blur(0);
+    }
+  }
+  .mobile-drawer[open] {
+    animation: drawer-enter 0.2s ease-out;
+  }
+  @keyframes drawer-enter {
+    from {
+      transform: translateX(100%);
+    }
+  }
+}

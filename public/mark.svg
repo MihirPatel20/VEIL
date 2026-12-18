@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 300" width="300" height="300" role="img" aria-labelledby="veil-title">
+  <title id="veil-title">VEIL</title>
+  <defs>
+    <linearGradient id="indigo" x1="0" y1=".4" x2="1" y2="0">
+      <stop stop-color="#b5baff"/><stop offset=".3" stop-color="#686cde"/><stop offset=".65" stop-color="#34399d"/><stop offset="1" stop-color="#a197ff"/>
+    </linearGradient>
+    <linearGradient id="silk" x1="0" y1="1" x2=".8" y2="0">
+      <stop stop-color="#7474dd"/><stop offset=".37" stop-color="#c4c6ff"/><stop offset=".65" stop-color="#8a86f6"/><stop offset=".85" stop-color="#6961ce"/><stop offset="1" stop-color="#cec5ff"/>
+    </linearGradient>
+    <linearGradient id="violet" x1="0" y1="0" x2=".92" y2=".6">
+      <stop stop-color="#cec7ff"/><stop offset=".35" stop-color="#9386f8"/><stop offset=".58" stop-color="#5943bb"/><stop offset=".78" stop-color="#815cd8"/><stop offset="1" stop-color="#b29aff"/>
+    </linearGradient>
+    <linearGradient id="fold" x1=".15" y1=".1" x2=".65" y2=".85">
+      <stop stop-color="#ece4ff"/><stop offset=".35" stop-color="#a88af4"/><stop offset=".63" stop-color="#6853bb"/><stop offset=".82" stop-color="#b8a5ff"/><stop offset="1" stop-color="#7457d6"/>
+    </linearGradient>
+    <linearGradient id="light" x1="0" y1=".5" x2="1" y2=".5">
+      <stop stop-color="#fff" stop-opacity="0"/><stop offset=".52" stop-color="#eeeaff" stop-opacity=".65"/><stop offset="1" stop-color="#fff" stop-opacity="0"/>
+    </linearGradient>
+  </defs>
+  <g transform="translate(12 57)">
+    <path fill="url(#indigo)" d="M0 7C51 -7 83 4 108 49Q124 78 138 117L117 181C55 156 54 47 0 7Z"/>
+    <path fill="url(#silk)" d="M0 7C52 -6 82 3 108 49Q124 78 138 117L117 181C113 128 102 73 66 53C42 40 19 24 0 7Z"/>
+    <path fill="url(#light)" opacity=".62" d="M0 7C70 18 89 43 104 87C75 39 54 57 0 7Z"/>
+    <path fill="url(#light)" d="M61 50C105 68 112 136 117 181C85 146 88 80 61 50Z"/>
+    <path fill="url(#violet)" d="M107 175C130 142 147 72 177 36C203 4 233 -5 277 4C215 39 213 140 157 179C143 189 121 187 107 175Z"/>
+    <path fill="url(#fold)" d="M107 175C130 142 147 72 177 36C203 4 233 -5 277 4C231 11 219 85 177 108C150 123 130 137 115 181Z"/>
+    <path fill="url(#light)" opacity=".86" d="M107 175C169 95 197 43 277 4C212 52 215 86 177 108C149 124 130 137 115 181Z"/>
+    <path fill="url(#light)" opacity=".58" d="M115 181C140 112 186 128 220 64C192 143 137 112 115 181Z"/>
+  </g>
+</svg>
