@@ -134,16 +134,21 @@ function Episodes({ series }) {
   );
 }
 function PlaybackPrefs({ target, user, prefs, update }) {
-  const streams =
-    target?.MediaSources?.[0]?.MediaStreams || target?.MediaStreams || [];
-  const audios = streams.filter((s) => s.Type === "Audio");
-  const subs = streams.filter((s) => s.Type === "Subtitle");
+  const sources = target?.MediaSources || [];
   const [picked, setPicked] = useState(() =>
     loadStreamPrefs(user.Id, target?.Id),
   );
   useEffect(() => {
     setPicked(loadStreamPrefs(user.Id, target?.Id));
   }, [user.Id, target?.Id]);
+
+  const activeSource =
+    (picked.mediaSourceId &&
+      sources.find((s) => s.Id === picked.mediaSourceId)) ||
+    sources[0];
+  const streams = activeSource?.MediaStreams || target?.MediaStreams || [];
+  const audios = streams.filter((s) => s.Type === "Audio");
+  const subs = streams.filter((s) => s.Type === "Subtitle");
 
   const audioVal =
     picked.audio !== undefined && audios.some((t) => t.Index === picked.audio)
@@ -158,7 +163,7 @@ function PlaybackPrefs({ target, user, prefs, update }) {
         : -1;
 
   function chooseTrack(key, raw) {
-    const val = Number(raw);
+    const val = key === "mediaSourceId" ? raw : Number(raw);
     const next = { ...picked, [key]: val };
     setPicked(next);
     saveStreamPrefs(user.Id, target.Id, { [key]: val });
@@ -166,6 +171,21 @@ function PlaybackPrefs({ target, user, prefs, update }) {
 
   return (
     <div className="playback-prefs" role="group" aria-label="Playback options">
+      {sources.length > 1 && (
+        <label className="pref-chip">
+          <select
+            aria-label="Media version"
+            value={activeSource?.Id || ""}
+            onChange={(e) => chooseTrack("mediaSourceId", e.target.value)}
+          >
+            {sources.map((s) => (
+              <option key={s.Id} value={s.Id}>
+                {s.Name || s.Container || s.Id}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
       {audios.length > 0 && (
         <label className="pref-chip">
           <AudioLines size={15} aria-hidden="true" />

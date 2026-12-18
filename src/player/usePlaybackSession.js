@@ -27,6 +27,7 @@ export function usePlaybackSession({
             : prefs.subs
               ? undefined
               : -1,
+        mediaSourceId: saved.mediaSourceId || undefined,
         rate: prefs.rate,
         force: false,
       };
@@ -178,6 +179,7 @@ export function usePlaybackSession({
         DeviceProfile: device(rate, force),
         MaxStreamingBitrate: rate,
         StartTimeTicks: 0,
+        MediaSourceId: choice.mediaSourceId,
         AudioStreamIndex: choice.audio,
         SubtitleStreamIndex: choice.sub,
         EnableDirectPlay: !force,
@@ -196,9 +198,12 @@ export function usePlaybackSession({
       );
       if (signal.aborted) return;
       session = data.PlaySessionId;
-      source = data.MediaSources?.find(
-        (x) => x.SupportsDirectPlay || x.TranscodingUrl,
-      );
+      source =
+        (choice.mediaSourceId &&
+          data.MediaSources?.find((x) => x.Id === choice.mediaSourceId)) ||
+        data.MediaSources?.find(
+          (x) => x.SupportsDirectPlay || x.TranscodingUrl,
+        );
       if (!source)
         throw Error(
           data.ErrorCode ||
@@ -222,7 +227,22 @@ export function usePlaybackSession({
         return;
       }
       method = direct ? "DirectPlay" : "Transcode";
-      setInfo({ audios, subs, audio, sub, method });
+      const videoStream = streams.find((x) => x.Type === "Video");
+      const audioStream = audios.find((x) => x.Index === audio);
+      setInfo({
+        audios,
+        subs,
+        audio,
+        sub,
+        method,
+        container: source.Container,
+        bitrate: source.Bitrate,
+        videoCodec: videoStream?.Codec,
+        audioCodec: audioStream?.Codec,
+        width: videoStream?.Width,
+        height: videoStream?.Height,
+        mediaSourceId: source.Id,
+      });
       if (textTrack(selected)) {
         const tr = document.createElement("track");
         tr.kind = "subtitles";

@@ -1,4 +1,31 @@
+function canPlay(mime) {
+  try {
+    const v = document.createElement("video");
+    return v.canPlayType(mime) !== "";
+  } catch {
+    return false;
+  }
+}
+
 function device(rate, force) {
+  const mp4Video = ["h264"];
+  if (canPlay('video/mp4; codecs="hev1.1.6.L93.B0"') || canPlay('video/mp4; codecs="hvc1.1.6.L93.B0"')) {
+    mp4Video.push("hevc");
+  }
+  if (canPlay('video/mp4; codecs="av01.0.05M.08"')) {
+    mp4Video.push("av1");
+  }
+  const mp4Audio = ["aac", "mp3"];
+  if (canPlay('audio/mp4; codecs="opus"')) mp4Audio.push("opus");
+  if (canPlay('audio/mp4; codecs="flac"')) mp4Audio.push("flac");
+  if (canPlay('audio/mp4; codecs="ac-3"')) mp4Audio.push("ac3");
+  if (canPlay('audio/mp4; codecs="ec-3"')) mp4Audio.push("eac3");
+
+  const webmVideo = ["vp8", "vp9"];
+  if (canPlay('video/webm; codecs="av01.0.05M.08"')) {
+    webmVideo.push("av1");
+  }
+
   return {
     Name: "VEIL Desktop",
     MaxStreamingBitrate: rate,
@@ -9,13 +36,13 @@ function device(rate, force) {
           {
             Type: "Video",
             Container: "mp4,m4v",
-            VideoCodec: "h264",
-            AudioCodec: "aac,mp3",
+            VideoCodec: mp4Video.join(","),
+            AudioCodec: mp4Audio.join(","),
           },
           {
             Type: "Video",
             Container: "webm",
-            VideoCodec: "vp8,vp9",
+            VideoCodec: webmVideo.join(","),
             AudioCodec: "opus,vorbis",
           },
         ],

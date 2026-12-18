@@ -118,6 +118,57 @@ input[type="range"] {
   background: #a18aff29;
   color: #c1b4ff;
 }
+.skip-segment {
+  position: absolute;
+  right: 3vw;
+  bottom: 6.2rem;
+  z-index: 4;
+  padding: 0.58rem 1.05rem;
+  border-radius: 999px;
+  background: rgba(17, 15, 29, 0.86);
+  border: 1px solid rgba(192, 132, 252, 0.65);
+  color: #fff;
+  font-size: 0.9rem;
+  font-weight: 600;
+  gap: 0.45rem;
+  backdrop-filter: blur(12px);
+  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.55);
+}
+.skip-segment:hover {
+  background: #7c3aed;
+  border-color: #d8b4fe;
+}
+.player-stats {
+  position: absolute;
+  top: 4.75rem;
+  left: 3vw;
+  z-index: 4;
+  min-width: 14.5rem;
+  padding: 0.7rem 0.9rem;
+  border-radius: 12px;
+  background: rgba(10, 11, 18, 0.86);
+  border: 1px solid rgba(167, 139, 250, 0.25);
+  backdrop-filter: blur(12px);
+  font-size: 0.78rem;
+  line-height: 1.5;
+  pointer-events: none;
+}
+.player-stats > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 1.25rem;
+}
+.player-stats span {
+  color: #a9a7bc;
+}
+.player-stats strong {
+  color: #f4f2fc;
+  font-weight: 600;
+}
+.bar button[aria-pressed="true"] {
+  background: #ffffff26;
+  color: #c1b4ff;
+}
 @media (max-width: 850px) {
   .bar {
     gap: 0.15rem;

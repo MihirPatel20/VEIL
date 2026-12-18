@@ -27,12 +27,15 @@ import {
   Check,
   SkipForward,
   LoaderCircle,
+  Activity,
+  PictureInPicture2,
+  ListOrdered,
 } from "lucide-react";
 import { useRef, useState, useEffect } from "react";
 import { usePlaybackSession } from "../player/usePlaybackSession.js";
 import { saveStreamPrefs } from "../player/streamPrefs.js";
 
-import { api, clock, position, title } from "../services/api.js";
+import { api, clock, position, title, T } from "../services/api.js";
 
 export default function Player({
   item,
@@ -56,7 +59,9 @@ export default function Player({
     [settings, menu] = useState(false),
     [visible, show] = useState(true),
     [upcoming, queue] = useState(null),
-    [speed, pace] = useState(1);
+    [speed, pace] = useState(1),
+    [segments, setSegments] = useState([]),
+    [showStats, setShowStats] = useState(false);
   const {
     choice,
     choose,
@@ -251,6 +256,17 @@ export default function Player({
     };
   }, []);
   useEffect(() => {
+    let active = true;
+    api("/MediaSegments/" + item.Id, { userId: user.Id })
+      .then((d) => {
+        if (active && Array.isArray(d?.Items)) setSegments(d.Items);
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [item.Id, user.Id]);
+  useEffect(() => {
     function keys(e) {
       if (e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey) return;
       const key = remoteKey(e);
@@ -382,6 +398,61 @@ export default function Player({
       [0.5, 0.75, 1, 1.25, 1.5, 2].map((n) => [n, n + "×"]),
     ],
   };
+  const chapters = item.Chapters || [];
+  if (chapters.length > 1) {
+    menus.chapters = [
+      "Chapters",
+      ListOrdered,
+      chapters.reduce(
+        (active, ch, idx) =>
+          time >= ch.StartPositionTicks / T ? idx : active,
+        0,
+      ),
+      chapters.map((ch, idx) => [
+        idx,
+        (ch.Name || "Chapter " + (idx + 1)) +
+          " · " +
+          clock(ch.StartPositionTicks / T),
+      ]),
+    ];
+  }
+  const activeSegment = segments.find((seg) => {
+    const start = (seg.StartTicks || 0) / T;
+    const end = (seg.EndTicks || 0) / T;
+    return end > start && time >= start && time < end - 0.5;
+  });
+  const segmentLabel =
+    activeSegment?.Type === "Outro"
+      ? "Skip Outro"
+      : activeSegment?.Type === "Recap"
+        ? "Skip Recap"
+        : activeSegment?.Type === "Preview"
+          ? "Skip Preview"
+          : activeSegment?.Type === "Commercial"
+            ? "Skip Ad"
+            : "Skip Intro";
+  const quality = video.current?.getVideoPlaybackQuality?.();
+  let buffered = 0;
+  if (video.current?.buffered) {
+    for (let i = 0; i < video.current.buffered.length; i++) {
+      if (
+        video.current.buffered.start(i) <= time + 0.1 &&
+        video.current.buffered.end(i) > time
+      ) {
+        buffered = Math.max(0, video.current.buffered.end(i) - time);
+        break;
+      }
+    }
+  }
+  async function togglePip() {
+    try {
+      if (document.pictureInPictureElement) {
+        await document.exitPictureInPicture();
+      } else if (video.current?.requestPictureInPicture) {
+        await video.current.requestPictureInPicture();
+      }
+    } catch {}
+  }
   const controls = !!hint || boost || paused || visible || settings || error;
   return (
     <div
@@ -394,6 +465,63 @@ export default function Player({
       }}
     >
       <div className={"view-frame" + (locked ? " locked" : "")}>
+        {showStats && (
+          <div className="player-stats" role="status" aria-label="Playback stats">
+            <div>
+              <span>Play method</span>
+              <strong>{info?.method || "—"}</strong>
+            </div>
+            <div>
+              <span>Container</span>
+              <strong>{info?.container || "—"}</strong>
+            </div>
+            <div>
+              <span>Video</span>
+              <strong>
+                {[
+                  info?.videoCodec?.toUpperCase(),
+                  info?.width && info?.height
+                    ? info.width + "×" + info.height
+                    : null,
+                ]
+                  .filter(Boolean)
+                  .join(" · ") || "—"}
+              </strong>
+            </div>
+            <div>
+              <span>Audio</span>
+              <strong>{info?.audioCodec?.toUpperCase() || "—"}</strong>
+            </div>
+            <div>
+              <span>Bitrate</span>
+              <strong>
+                {info?.bitrate
+                  ? (info.bitrate / 1000000).toFixed(1) + " Mbps"
+                  : "—"}
+              </strong>
+            </div>
+            <div>
+              <span>Buffer ahead</span>
+              <strong>{buffered.toFixed(1)} s</strong>
+            </div>
+            <div>
+              <span>Dropped frames</span>
+              <strong>{quality ? quality.droppedVideoFrames : "—"}</strong>
+            </div>
+          </div>
+        )}
+        {activeSegment && !locked && (
+          <button
+            className="skip-segment"
+            onClick={() => {
+              jump(activeSegment.EndTicks / T);
+              wake();
+            }}
+          >
+            <SkipForward size={16} />
+            {segmentLabel}
+          </button>
+        )}
         <video
           ref={video}
           style={{
@@ -647,7 +775,10 @@ export default function Player({
                               if (key === "fit") setZoom(1);
                               if (value === current) return;
                               if (key === "fit") setFit(value);
-                              else if (key === "speed") {
+                              else if (key === "chapters") {
+                                const ch = chapters[value];
+                                if (ch) jump(ch.StartPositionTicks / T);
+                              } else if (key === "speed") {
                                 pace(value);
                                 video.current.playbackRate = value;
                               } else select(key, value);
@@ -662,6 +793,23 @@ export default function Player({
                   </div>
                 );
               },
+            )}
+            <button
+              title="Playback stats"
+              aria-label="Playback stats"
+              aria-pressed={showStats}
+              onClick={() => setShowStats((v) => !v)}
+            >
+              <Activity />
+            </button>
+            {document.pictureInPictureEnabled && (
+              <button
+                title="Picture-in-Picture"
+                aria-label="Picture-in-Picture"
+                onClick={togglePip}
+              >
+                <PictureInPicture2 />
+              </button>
             )}
             <button title="Fullscreen" onClick={fullscreen}>
               {full ? <Minimize /> : <Maximize />}
