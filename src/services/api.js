@@ -27,7 +27,8 @@ export async function requestJson(
 }
 export function api(path, q = {}, method = "GET", data, signal) {
   const local = path === "/login" || path === "/logout";
-  return requestJson((local ? "" : "/jf") + path + "?" + params(q), {
+  const qs = params(q);
+  return requestJson((local ? "" : "/jf") + path + (qs ? "?" + qs : ""), {
     method,
     data,
     signal,

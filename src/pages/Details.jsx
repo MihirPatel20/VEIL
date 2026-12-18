@@ -379,9 +379,9 @@ function CastAndCrew({ people }) {
     <section className="cast-section">
       <h2>Cast &amp; Crew</h2>
       <div className="cast-track">
-        {list.map((p) => (
+        {list.map((p, idx) => (
           <a
-            key={p.Id + "-" + (p.Role || p.Type)}
+            key={p.Id + "-" + (p.Role || p.Type || "") + "-" + idx}
             className="cast-card"
             href={"#person/" + p.Id}
             title={p.Name}
@@ -415,9 +415,11 @@ function Extras({ id, play }) {
         () => [],
       ),
     ]);
+    const toList = (res) =>
+      Array.isArray(res) ? res : Array.isArray(res?.Items) ? res.Items : [];
     return {
-      trailers: Array.isArray(trailers) ? trailers : [],
-      specials: Array.isArray(specials) ? specials : [],
+      trailers: toList(trailers),
+      specials: toList(specials),
     };
   }, [id]);
   if (!data || (!data.trailers.length && !data.specials.length)) return null;

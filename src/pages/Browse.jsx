@@ -27,13 +27,14 @@ const mediaTypes = [
 ];
 
 function Browse({ route, id }) {
-  const { user } = useSession(),
+  const { user, tell } = useSession(),
     [text, type] = useState(""),
     [term, search] = useState(""),
     [kind, setKind] = useState(""),
     [sort, order] = useState("SortName"),
     [genre, setGenre] = useState(""),
     [year, setYear] = useState(""),
+    [rating, setRating] = useState(""),
     [watched, setWatched] = useState(""),
     [letter, setLetter] = useState("");
   const recentKey = JSON.stringify([
@@ -110,7 +111,14 @@ function Browse({ route, id }) {
       RunTimeTicks: item.RunTimeTicks,
       UserData: item.UserData,
     };
-    const next = [entry, ...recentlyOpened.filter((x) => x.Id !== item.Id)];
+    const rawSaved = loadStored(recentOpenedKey, null);
+    const current = Array.isArray(rawSaved)
+      ? rawSaved.filter((x) => x?.Id)
+      : (() => {
+          const legacy = loadStored(legacyLastKey, null);
+          return legacy?.Id ? [legacy] : [];
+        })();
+    const next = [entry, ...current.filter((x) => x.Id !== item.Id)];
     try {
       localStorage.setItem(recentOpenedKey, JSON.stringify(next));
     } catch {
@@ -142,27 +150,21 @@ function Browse({ route, id }) {
   }, [searchOpen]);
   const [facets] = useData(async () => {
     if (!["movies", "tv", "library"].includes(route)) return null;
+    if (route === "library" && !lib) return null;
+    const facetParams = {
+      userId: user.Id,
+      includeItemTypes:
+        route === "movies" || (route === "library" && lib?.CollectionType === "movies")
+          ? "Movie"
+          : route === "tv" || (route === "library" && lib?.CollectionType === "tvshows")
+            ? "Series"
+            : "Movie,Series",
+      parentId: route === "library" ? id : undefined,
+      recursive: true,
+    };
     const [g, y] = await Promise.all([
-      api("/Genres", {
-        userId: user.Id,
-        includeItemTypes:
-          route === "movies"
-            ? "Movie"
-            : route === "tv"
-              ? "Series"
-              : "Movie,Series",
-        recursive: true,
-      }).catch(() => ({ Items: [] })),
-      api("/Years", {
-        userId: user.Id,
-        includeItemTypes:
-          route === "movies"
-            ? "Movie"
-            : route === "tv"
-              ? "Series"
-              : "Movie,Series",
-        recursive: true,
-      }).catch(() => ({ Items: [] })),
+      api("/Genres", facetParams).catch(() => ({ Items: [] })),
+      api("/Years", facetParams).catch(() => ({ Items: [] })),
     ]);
     return {
       genres: (g?.Items || []).map((x) => x.Name).filter(Boolean),
@@ -171,7 +173,7 @@ function Browse({ route, id }) {
         .filter(Boolean)
         .sort((a, b) => Number(b) - Number(a)),
     };
-  }, [route, user.Id]);
+  }, [route, id, lib?.CollectionType, user.Id]);
   if (!lib) return wait;
   const typed = text.trim().toLowerCase();
   const matchingRecent = typed
@@ -214,6 +216,7 @@ function Browse({ route, id }) {
     });
   if (genre) query.genres = genre;
   if (year) query.years = year;
+  if (rating) query.officialRatings = rating;
   if (watched) query.filters = watched;
   if (letter) query.nameStartsWith = letter;
   async function surpriseMe() {
@@ -225,7 +228,10 @@ function Browse({ route, id }) {
       });
       const pick = data?.Items?.[0];
       if (pick) location.hash = itemPath(pick);
-    } catch {}
+      else tell?.("No matching titles found.");
+    } catch {
+      tell?.("Could not pick a random title.");
+    }
   }
   const showFacets = ["movies", "tv", "library"].includes(route);
   const alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZ".split("");
@@ -373,6 +379,29 @@ function Browse({ route, id }) {
               </select>
             )}
             <select
+              aria-label="Filter by content rating"
+              value={rating}
+              onChange={(e) => setRating(e.target.value)}
+            >
+              <option value="">All ratings</option>
+              {[
+                "G",
+                "PG",
+                "PG-13",
+                "R",
+                "NC-17",
+                "TV-Y",
+                "TV-G",
+                "TV-PG",
+                "TV-14",
+                "TV-MA",
+              ].map((r) => (
+                <option key={r} value={r}>
+                  {r}
+                </option>
+              ))}
+            </select>
+            <select
               aria-label="Filter by watched status"
               value={watched}
               onChange={(e) => setWatched(e.target.value)}
@@ -381,13 +410,14 @@ function Browse({ route, id }) {
               <option value="IsUnplayed">Unwatched</option>
               <option value="IsPlayed">Watched</option>
             </select>
-            {(genre || year || watched || letter) && (
+            {(genre || year || rating || watched || letter) && (
               <button
                 type="button"
                 className="clear-filters"
                 onClick={() => {
                   setGenre("");
                   setYear("");
+                  setRating("");
                   setWatched("");
                   setLetter("");
                 }}

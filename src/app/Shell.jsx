@@ -166,6 +166,7 @@ function Shell({ user, logout }) {
         update: updatePrefs,
         download,
         downloads,
+        tell,
       }}
     >
       <div className="veil-app-shell" inert={!!playing}>
