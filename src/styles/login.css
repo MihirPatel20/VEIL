@@ -1,0 +1,66 @@
+.login {
+  min-height: 100vh;
+  background:
+    linear-gradient(90deg, #03060bf5, #05080cb0 34%, transparent 72%),
+    url(/dusk.png) 65% center/cover;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  padding: 8vh 10vw;
+}
+.login .brand {
+  margin: 0 0 3rem;
+  width: min(220px, 65vw);
+}
+form {
+  width: min(22rem, 100%);
+  animation: rise 0.6s;
+}
+form h1 {
+  margin-bottom: 0.45rem;
+}
+form p {
+  margin: 0 0 1.75rem;
+}
+form label {
+  font-size: 0.86rem;
+  font-weight: 450;
+}
+form label {
+  display: block;
+  margin: 1.05rem 0;
+}
+form input {
+  width: 100%;
+  margin-top: 0.42rem;
+  font-size: 1rem;
+  background: #10131a9c;
+  border-color: #ffffff27;
+}
+.password {
+  position: relative;
+}
+.password button {
+  position: absolute;
+  right: 0.2rem;
+  bottom: 0.1rem;
+  height: calc(100% - 0.62rem);
+  border: none;
+  background: none;
+  color: #aaa;
+}
+.primary {
+  background: #fafafa;
+  color: #0a1018;
+  font-weight: 600;
+  width: 100%;
+  margin-top: 1.6rem;
+  justify-content: space-between;
+}
+.primary:hover {
+  background: #e6deff;
+}
+[role="alert"] {
+  color: #ffc5af;
+  font-size: 0.9rem;
+}

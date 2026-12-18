@@ -1,0 +1,139 @@
+@font-face {
+  font-family: DM;
+  src: url("@fontsource-variable/dm-sans/files/dm-sans-latin-wght-normal.woff2");
+  font-weight: 100 1000;
+  font-display: swap;
+}
+* {
+  box-sizing: border-box;
+}
+:root {
+  -webkit-tap-highlight-color: transparent;
+  color-scheme: dark;
+  --side: 17.8vw;
+  --pad: 4.15vw;
+  --gap: 1.12vw;
+  --card: calc((100% - 6 * var(--gap)) / 7);
+  --bg: #06090e;
+  --line: #ffffff14;
+  --soft: #b6bbc5;
+  font:
+    400 clamp(15px, 1.15vw, 24px)/1.45 DM,
+    Segoe UI,
+    sans-serif;
+  color: #f7f8fb;
+  background: var(--bg);
+  scrollbar-color: #29303b transparent;
+  scrollbar-width: thin;
+}
+body,
+h1,
+h2,
+p {
+  margin: 0;
+}
+button,
+a,
+input,
+select {
+  font: inherit;
+  color: inherit;
+}
+button,
+a,
+select,
+input[type="range"],
+input[type="checkbox"] {
+  cursor: pointer;
+}
+a {
+  text-decoration: none;
+}
+button,
+a,
+select,
+input {
+  transition:
+    background 0.2s,
+    color 0.2s,
+    opacity 0.2s,
+    transform 0.2s,
+    border-color 0.2s;
+}
+button,
+input,
+select,
+.tools label {
+  border: 1px solid var(--line);
+  background: #ffffff0e;
+  border-radius: 0.72rem;
+  padding: 0.7rem 1rem;
+}
+button,
+.actions,
+.brand,
+nav a,
+h2,
+.pager,
+.tools,
+.tools label,
+.meta,
+.setting,
+article,
+.bar,
+.top,
+.options h2 {
+  display: flex;
+  align-items: center;
+  gap: 0.82rem;
+}
+button {
+  justify-content: center;
+}
+button:hover,
+select:hover {
+  background: #ffffff22;
+}
+button:active {
+  transform: scale(0.96);
+}
+button:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+:focus-visible {
+  outline: 2px solid #c1b4ff;
+  outline-offset: 3px;
+}
+svg {
+  width: 1.32rem;
+  height: 1.32rem;
+  stroke-width: 1.55;
+  flex: none;
+}
+h1 {
+  font-size: 2.35rem;
+  line-height: 1.1;
+  letter-spacing: -0.045em;
+  font-weight: 550;
+  margin-bottom: 1.6rem;
+}
+h2 {
+  font-size: 1rem;
+  font-weight: 450;
+  margin: 0 0 0.78rem;
+}
+p {
+  color: var(--soft);
+  line-height: 1.6;
+  margin: 0.85rem 0;
+}
+small {
+  color: #a7afbd;
+  font-size: 0.8rem;
+}
+select,
+option {
+  background: #131820;
+  max-width: 100%;
+}

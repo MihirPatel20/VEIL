@@ -1,43 +1,15 @@
-import {aetherAdmin} from "./aether-admin.mjs";
+import { veilAdmin } from "./veil-admin.mjs";
 import { spawn } from "node:child_process";
 import http from "node:http";
 import { randomUUID } from "node:crypto";
-import { existsSync, readdirSync, readFileSync } from "node:fs";
-import { extname } from "node:path";
+import { loadStaticFiles } from "./staticFiles.mjs";
 import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
 
 const port = Number(process.env.PORT || 4317),
   host = "127.0.0.1:" + port;
 const sessions = new Map();
-const MIME_TYPES = {
-  ".html": "text/html",
-  ".js": "text/javascript",
-  ".css": "text/css",
-  ".woff2": "font/woff2",
-  ".svg": "image/svg+xml",
-  ".png": "image/png",
-  ".webp": "image/webp",
-  ".json": "application/json",
-};
-const files = new Map();
-const distDir = new URL("../dist", import.meta.url);
-if (existsSync(distDir)) {
-  const walk = (dir, prefix = "") => {
-    for (const entry of readdirSync(dir, { withFileTypes: true })) {
-      const entryUrl = new URL(entry.name + (entry.isDirectory() ? "/" : ""), dir + "/");
-      const relPath = prefix + "/" + entry.name;
-      if (entry.isDirectory()) {
-        walk(entryUrl, relPath);
-      } else {
-        const type = MIME_TYPES[extname(entry.name)] || "application/octet-stream";
-        const data = readFileSync(entryUrl);
-        files.set(relPath === "/index.html" ? "/" : relPath, { type, data });
-      }
-    }
-  };
-  walk(distDir);
-}
+const files = loadStaticFiles();
 function json(res, status, data) {
   res.writeHead(status, { "Content-Type": "application/json" });
   res.end(JSON.stringify(data));
@@ -85,7 +57,7 @@ async function serve(req, res) {
   if (
     req.headers.host !== host ||
     (req.headers.origin && req.headers.origin !== "http://" + host) ||
-    (!["GET", "HEAD"].includes(method) && req.headers["x-aether"] !== "1")
+    (!["GET", "HEAD"].includes(method) && req.headers["x-veil"] !== "1")
   )
     return json(res, 403, {});
   const url = new URL(req.url, "http://" + host);
@@ -94,7 +66,7 @@ async function serve(req, res) {
     res.writeHead(200, { "Content-Type": file.type });
     return res.end(file.data);
   }
-  const key = req.headers.cookie?.match(/(?:^|; )aether=([a-f0-9-]+)/)?.[1];
+  const key = req.headers.cookie?.match(/(?:^|; )veil=([a-f0-9-]+)/)?.[1];
   const s = sessions.get(key);
   const abort = new AbortController();
   res.on("close", () => abort.abort());
@@ -146,7 +118,7 @@ async function serve(req, res) {
     sessions.set(id, { ...session, token: data.AccessToken, last: Date.now() });
     res.setHeader(
       "Set-Cookie",
-      "aether=" + id + "; HttpOnly; SameSite=Strict; Path=/",
+      "veil=" + id + "; HttpOnly; SameSite=Strict; Path=/",
     );
     return json(res, 200, data.User);
   }
@@ -156,7 +128,7 @@ async function serve(req, res) {
     sessions.delete(key);
     res.setHeader(
       "Set-Cookie",
-      "aether=; Max-Age=0; HttpOnly; SameSite=Strict; Path=/",
+      "veil=; Max-Age=0; HttpOnly; SameSite=Strict; Path=/",
     );
     const result = await fetch(s.server + "/Sessions/Logout", {
       ...options,
@@ -166,8 +138,9 @@ async function serve(req, res) {
   }
   if (!url.pathname.startsWith("/jf/")) return json(res, 404, {});
   const path = url.pathname.slice(3);
-  if (url.pathname.startsWith("/jf/aether/")) return aetherAdmin(req,res,{server:s.server,authorization:auth(s)});
-  
+  if (url.pathname.startsWith("/jf/veil/"))
+    return veilAdmin(req, res, { server: s.server, authorization: auth(s) });
+
   const allowed = ["GET", "HEAD"].includes(method)
     ? reads.test(path)
     : (["POST", "DELETE"].includes(method) &&

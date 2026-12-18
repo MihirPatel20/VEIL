@@ -1,4 +1,4 @@
-import React, { useEffect, useState, useRef } from "react";
+import { requestJson } from "../services/api.js";
 import {
   CircleUserRound,
   Settings,
@@ -14,23 +14,17 @@ import {
   Search,
   ArrowLeft,
 } from "lucide-react";
+import { useEffect, useState, useRef } from "react";
+
 import "../styles/account-menu.css";
 
-async function request(action, data, signal) {
-  const r = await fetch("/jf/aether/" + action, {
+function request(action, data, signal) {
+  return requestJson("/jf/veil/" + action, {
     method: data ? "POST" : "GET",
+    data,
     signal,
-    headers: { "X-Aether": "1", "Content-Type": "application/json" },
-    body: JSON.stringify(data),
+    required: true,
   });
-  const value = await r.json().catch(() => null);
-  if (r.status === 401) window.dispatchEvent(new Event("expired"));
-  if (!r.ok || value == null)
-    throw Error(
-      value?.error ||
-        "Account tools unavailable. Check the VEIL proxy and restart it.",
-    );
-  return value;
 }
 function useRequest(action, delay = 0) {
   const [count, reload] = useState(0),

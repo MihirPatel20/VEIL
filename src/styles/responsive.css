@@ -1,0 +1,135 @@
+.spin {
+  animation: spin 1s linear infinite;
+  width: 2rem;
+  height: 2rem;
+}
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@keyframes fade {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+}
+@media (max-width: 1150px) {
+  :root {
+    --side: 195px;
+    --pad: 3vw;
+  }
+  .brand {
+    width: 140px;
+  }
+  aside {
+    padding-inline: 14px;
+  }
+  .hero {
+    height: 33vw;
+  }
+  .hero .backdrop {
+    height: 40vw;
+  }
+  .menu {
+    left: 4px;
+    right: 4px;
+  }
+}
+@media (max-width: 900px) {
+  :root {
+    --card: calc((100% - 3 * var(--gap)) / 4);
+  }
+  .grid,
+  .libraries > div {
+    grid-template-columns: repeat(4, 1fr);
+  }
+  .hero {
+    height: 330px;
+  }
+  .hero .backdrop {
+    height: 380px;
+  }
+  .heroBody {
+    max-width: 90%;
+  }
+  .dots {
+    left: 80%;
+  }
+  .logo h1 {
+    font-size: 2rem;
+  }
+  .meta {
+    font-size: 0.9rem;
+  }
+  .logo img {
+    max-width: 230px;
+    max-height: 95px;
+  }
+  .summary h1 {
+    font-size: 2rem;
+  }
+  .bar {
+    gap: 0;
+  }
+  .bar input {
+    display: none;
+  }
+  .slide {
+    display: none;
+  }
+}
+@media (max-width: 700px) {
+  :root {
+    --side: 0px;
+    --pad: 4vw;
+    --gap: 3vw;
+    --card: calc((100% - 2 * var(--gap)) / 3);
+  }
+  .grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .libraries > div {
+    grid-template-columns: repeat(2, 1fr);
+  }
+  article button {
+    width: 7rem;
+  }
+  .tools select {
+    max-width: 40%;
+  }
+  .hero {
+    padding-bottom: 32px;
+  }
+  .dots {
+    bottom: 0;
+    left: 50%;
+  }
+  .bar span {
+    font-size: 0.7rem;
+  }
+  .bar button {
+    padding: 0.32rem;
+  }
+  .bar svg {
+    width: 1.1rem;
+  }
+  .login {
+    background-position: 40% center;
+  }
+  .summary .actions {
+    flex-wrap: wrap;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  * {
+    animation: none !important;
+    transition: none !important;
+    scroll-behavior: auto !important;
+  }
+}

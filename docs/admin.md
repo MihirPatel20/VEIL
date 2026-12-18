@@ -36,7 +36,7 @@ npm.cmd start
 
 The installer targets the original Sidebar and proxy functions after the described Vite migration. It stops if the expected hooks are missing. If you prefer to integrate manually, keep your existing Vite config, player and static serving code.
 
-In src/App.jsx import the menu:
+The current sidebar lives in src/components/Sidebar.jsx. For a legacy single-file version, import the menu in src/App.jsx:
 
 ~~~jsx
 import AccountMenu from "./components/AccountMenu.jsx";
@@ -51,14 +51,14 @@ Inside Sidebar, replace only the existing div with className="menu" with the fol
 In server/server.mjs import the handler:
 
 ~~~js
-import { aetherAdmin } from "./aether-admin.mjs";
+import { veilAdmin } from "./veil-admin.mjs";
 ~~~
 
 Insert the following inside the authenticated request handler after the existing host, origin, CSRF and session checks, before the generic Jellyfin route allowlist. Use the existing verified session and server-generated authorization header. Do not use values from the request body for these fields.
 
 ~~~js
-if (url.pathname.startsWith("/jf/aether/")) {
-  return aetherAdmin(req, res, {server: s.server, authorization: auth(s)});
+if (url.pathname.startsWith("/jf/veil/")) {
+  return veilAdmin(req, res, {server: s.server, authorization: auth(s)});
 }
 ~~~
 

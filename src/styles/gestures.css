@@ -1,0 +1,215 @@
+.view-frame {
+  position: absolute;
+  inset: 0;
+  container-type: size;
+}
+
+.view-frame video {
+  touch-action: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+.view-frame .top,
+.view-frame .controls {
+  pointer-events: none;
+}
+.player:not(.hide) .view-frame :is(button, input, .tracks) {
+  pointer-events: auto;
+}
+.view-frame .tracks {
+  max-height: min(23rem, 55cqh);
+  width: min(21rem, 90cqw);
+}
+.top .rotate-screen {
+  display: none;
+  order: 2;
+  margin-left: auto;
+}
+.rotate-screen svg {
+  transform: rotate(90deg);
+}
+@media (orientation: landscape) {
+  .rotate-screen svg {
+    transform: none;
+  }
+}
+.rotate-screen:active svg {
+  transform: none;
+}
+.view-frame {
+  overflow: hidden;
+}
+.view-frame.locked :is(.controls, .top, .resume-video) {
+  display: none;
+}
+.unlock-video {
+  position: absolute;
+  right: 4%;
+  top: 7%;
+  background: #111c;
+}
+.top .lock-video {
+  display: none;
+  order: 3;
+}
+@media (pointer: coarse), (max-width: 950px) {
+  .top .lock-video {
+    display: flex;
+  }
+}
+.gesture-hint {
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+  color: white;
+  font-size: clamp(1.45rem, 4cqw, 2rem);
+  font-weight: 700;
+  text-shadow: 0 1px 5px #000;
+  pointer-events: none;
+}
+.gesture-hint.right {
+  right: 10%;
+}
+.gesture-hint.left {
+  left: 10%;
+}
+.bar-status {
+  position: absolute;
+  right: 3vw;
+  bottom: calc(100% - 3.5rem);
+  font-weight: 700;
+  color: white;
+  text-shadow: 0 1px 4px black;
+}
+.zoom-setting {
+  padding: 0.6rem;
+  border-bottom: 1px solid var(--line);
+}
+.view-frame .bar .zoom-setting input {
+  display: block;
+  width: 100%;
+  margin: 0.75rem 0;
+}
+.zoom-setting button {
+  color: #c1b4ff;
+  padding: 0.35rem 0;
+}
+@media (pointer: coarse), (max-width: 950px) {
+  .top .rotate-screen {
+    display: flex;
+  }
+  .view-frame .bar {
+    gap: 0;
+  }
+  .view-frame .bar input {
+    display: none;
+  }
+  .view-frame .bar > button,
+  .view-frame .track-picker > button {
+    width: 40px;
+    height: 40px;
+    padding: 0;
+  }
+  .view-frame .bar > button svg,
+  .view-frame .track-picker > button svg {
+    width: 21px;
+  }
+  .view-frame .controls {
+    padding-bottom: max(0.5rem, env(safe-area-inset-bottom));
+  }
+  .view-frame .top {
+    padding-block: 0.5rem;
+  }
+  .view-frame .bar {
+    margin-top: 0.15rem;
+  }
+  @container (max-width:560px) {
+    .bar > button[title*="10 seconds"] {
+      display: none;
+    }
+    .bar > span {
+      position: absolute;
+      bottom: calc(100% - 3.5rem);
+      left: 3vw;
+      font-size: 0.82rem;
+    }
+    .view-frame .bar {
+      justify-content: space-between;
+    }
+    .view-frame .bar i {
+      display: none;
+    }
+    .view-frame .bar > button,
+    .view-frame .track-picker > button {
+      width: min(40px, 10cqw);
+    }
+  }
+}
+
+.video-dimmer {
+  position: absolute;
+  inset: 0;
+  background: black;
+  pointer-events: none;
+  transition: opacity 65ms linear;
+}
+.level-meter {
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+  display: grid;
+  justify-items: center;
+  gap: 9px;
+  padding: 12px 5px;
+  width: 48px;
+  border-radius: 24px;
+  background: rgb(8 10 15 / 56%);
+  color: white;
+  font: 600 12px system-ui;
+  font-variant-numeric: tabular-nums;
+  pointer-events: auto;
+  touch-action: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+  cursor: ns-resize;
+  z-index: 2;
+}
+.level-meter.light {
+  left: max(4cqw, env(safe-area-inset-left));
+}
+.level-meter.sound {
+  right: max(4cqw, env(safe-area-inset-right));
+}
+.level-track {
+  width: 6px;
+  height: clamp(56px, 30cqh, 170px);
+  border-radius: 6px;
+  position: relative;
+  background: #ffffff40;
+}
+.level-track b {
+  position: absolute;
+  left: 50%;
+  transform: translate(-50%, 50%);
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: white;
+  box-shadow: 0 1px 5px #0006;
+}
+.level-meter:active .level-track b {
+  width: 18px;
+  height: 18px;
+}
+.level-track div {
+  border-radius: inherit;
+  height: 100%;
+  background: white;
+  transform-origin: bottom;
+}
+@media (prefers-reduced-motion: reduce) {
+  .video-dimmer,
+  .level-track div {
+    transition: none;
+  }
+}

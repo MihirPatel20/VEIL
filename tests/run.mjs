@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { chromium } from "playwright";
 import { createServer } from "node:http";
 import { spawn, execFileSync } from "node:child_process";
@@ -6,7 +7,7 @@ import { tmpdir } from "node:os";
 import { join, basename } from "node:path";
 import assert from "node:assert/strict";
 import { setTimeout as delay } from "node:timers/promises";
-const dir = mkdtempSync(join(tmpdir(), "aether-"));
+const dir = mkdtempSync(join(tmpdir(), "veil-"));
 function ff(...args) {
   execFileSync("ffmpeg", ["-loglevel", "error", ...args], { cwd: dir });
 }
@@ -220,6 +221,17 @@ try {
     args: [],
   });
   page = await browser.newPage({ viewport: { width: 1672, height: 941 } });
+  async function snapshot(name) {
+    if (!process.env.SHOTS) return;
+    await page.evaluate(() => document.fonts.ready);
+    await delay(450);
+    const image = await page.screenshot({
+      path: join(tmpdir(), name + ".png"),
+      animations: "disabled",
+      caret: "hide",
+    });
+    console.log(name, createHash("sha256").update(image).digest("hex"));
+  }
   page.setDefaultTimeout(9000);
   page.on("pageerror", (e) => {
     console.log(e);
@@ -244,7 +256,7 @@ try {
   await page.goto("http://127.0.0.1:4418");
   await see("form");
   await delay(750);
-  if (process.env.SHOTS) await page.screenshot({ path: "/tmp/login.png" });
+  await snapshot("login");
   await page.fill(
     "[name=server]",
     "http://127.0.0.1:" + fixture.address().port + "/base",
@@ -256,7 +268,7 @@ try {
   await click(".primary");
   await see(".hero");
   await delay(850);
-  if (process.env.SHOTS) await page.screenshot({ path: "/tmp/home.png" });
+  await snapshot("home");
   console.log("Login and home OK");
   await btn("Add to watchlist");
   await see('[title="Remove from watchlist"]');
@@ -361,6 +373,49 @@ try {
       document.querySelector("video").src.startsWith("blob:"),
     ),
   );
+  // Send one continuous touch per side, including a direction reversal.
+  for (const [label, fraction] of [
+    ["Brightness", 0.2],
+    ["Volume", 0.8],
+  ]) {
+    const gesture = (type, y) =>
+      page.locator("video").evaluate(
+        (video, { type, y, fraction }) => {
+          const touch = new Touch({
+            identifier: 1,
+            target: video,
+            clientX: innerWidth * fraction,
+            clientY: y,
+          });
+          video.dispatchEvent(
+            new TouchEvent(type, {
+              bubbles: true,
+              cancelable: true,
+              changedTouches: [touch],
+            }),
+          );
+        },
+        { type, y, fraction },
+      );
+    await gesture("touchstart", 200);
+    for (const [y, value] of [
+      [240, 80],
+      [300, 50],
+      [260, 70],
+      [200, 100],
+    ]) {
+      await gesture("touchmove", y);
+      await see(
+        '.level-meter[aria-label="' +
+          label +
+          '"][aria-valuenow="' +
+          value +
+          '"]',
+      );
+    }
+    await gesture("touchend", 200);
+  }
+  console.log("Continuous brightness and volume swipes OK");
   await btn("Close player");
   await page.locator("video").waitFor({ state: "detached" });
   assert(calls.some((x) => x.path === "/Videos/ActiveEncodings"));
@@ -378,12 +433,22 @@ try {
   for (const width of [320, 390, 540, 700]) {
     await page.setViewportSize({ width, height: 820 });
     await see(".mobile-tabs");
+    await snapshot("home-" + width);
     const tabs = page.locator(".mobile-tabs > *");
     assert.equal(await tabs.count(), 5);
-    assert(await tabs.evaluateAll(items => items.every(tab => {
-      const box = tab.getBoundingClientRect();
-      return box.left >= 0 && box.right <= innerWidth && box.height >= 44 && tab.scrollWidth <= tab.clientWidth;
-    })));
+    assert(
+      await tabs.evaluateAll((items) =>
+        items.every((tab) => {
+          const box = tab.getBoundingClientRect();
+          return (
+            box.left >= 0 &&
+            box.right <= innerWidth &&
+            box.height >= 44 &&
+            tab.scrollWidth <= tab.clientWidth
+          );
+        }),
+      ),
+    );
   }
   await page.setViewportSize({ width: 390, height: 820 });
   await click('.mobile-tabs a[href="#search"]');
@@ -398,6 +463,8 @@ try {
   await page.locator(".recent-searches").waitFor({ state: "detached" });
   await click(".mobile-tabs button");
   await see(".mobile-drawer[open]");
+  if (process.env.SHOTS) await delay(600);
+  await snapshot("drawer");
   await page.keyboard.press("Escape");
   await page.locator(".mobile-drawer").waitFor({ state: "detached" });
   await click(".mobile-tabs button");
@@ -405,7 +472,10 @@ try {
   await see(".grid");
   await page.locator(".mobile-drawer").waitFor({ state: "detached" });
   await click(".mobile-tabs button");
-  await page.locator(".mobile-drawer").getByText("Sign Out", { exact: true }).click();
+  await page
+    .locator(".mobile-drawer")
+    .getByText("Sign Out", { exact: true })
+    .click();
   await see("form");
   assert.deepEqual(errors, []);
   console.log("History, profile, logout OK");

@@ -1,0 +1,42 @@
+.recent-searches {
+  max-width: 40rem;
+}
+.recent-searches > :is(header, div) {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  border-bottom: 1px solid var(--line);
+}
+.recent-searches h2 {
+  margin: 0;
+  font-weight: 600;
+}
+.recent-searches button {
+  min-height: 46px;
+  min-width: 44px;
+  padding: 0 0.55rem;
+  background: transparent;
+  border: 0;
+  font-size: 0.94rem;
+}
+.recent-searches header button {
+  color: #c1b4ff;
+  font-size: 0.86rem;
+}
+.recent-searches div button:first-child {
+  flex: 1;
+  min-width: 0;
+  justify-content: flex-start;
+}
+.recent-searches svg {
+  flex: none;
+  color: var(--soft);
+}
+.recent-searches span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.recent-searches button:hover {
+  background: #a18aff14;
+}

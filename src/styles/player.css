@@ -1,0 +1,146 @@
+.player {
+  position: fixed;
+  inset: 0;
+  z-index: 10;
+  background: black;
+}
+video {
+  height: 100%;
+  width: 100%;
+  object-fit: contain;
+}
+.top,
+.controls {
+  position: absolute;
+  left: 0;
+  right: 0;
+  padding: 1.6rem 3vw;
+  transition: opacity 0.25s;
+}
+.top {
+  top: 0;
+  background: linear-gradient(#000b, transparent);
+}
+.controls {
+  bottom: 0;
+  background: linear-gradient(transparent, #000d);
+  padding-top: 4rem;
+}
+.hide .controls,
+.hide .top {
+  opacity: 0;
+  pointer-events: none;
+}
+.hide {
+  cursor: none;
+}
+.bar {
+  margin-top: 0.6rem;
+  font-size: 0.9rem;
+}
+.bar i {
+  flex: 1;
+}
+.bar button,
+.top button {
+  padding: 0.5rem;
+  background: transparent;
+  border: none;
+}
+.bar button:hover,
+.top button:hover {
+  background: #ffffff26;
+}
+input[type="range"] {
+  padding: 0;
+  accent-color: white;
+}
+.controls > input {
+  width: 100%;
+}
+.bar input {
+  width: 6rem;
+}
+.player .resume-video {
+  width: 5rem;
+  height: 5rem;
+  border-radius: 50%;
+  padding: 0 0 0 4px;
+  background: #10141abf;
+  border: 1px solid #ffffff55;
+  backdrop-filter: blur(10px);
+  box-shadow: 0 8px 32px #0005;
+}
+.player .resume-video:hover {
+  background: #242c39ed;
+}
+.bar button[aria-expanded="true"] {
+  background: #ffffff26;
+  color: #c1b4ff;
+}
+.tracks {
+  position: absolute;
+  bottom: calc(100% - 3rem);
+  right: 3vw;
+  width: min(21rem, 94vw);
+  max-height: min(55vh, 23rem);
+  overflow: auto;
+  background: #11151df2;
+  backdrop-filter: blur(22px);
+  border: 1px solid #ffffff26;
+  box-shadow: 0 12px 42px #0008;
+  padding: 0.4rem;
+  border-radius: 1rem;
+  scrollbar-width: thin;
+}
+.tracks header {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  padding: 0.7rem;
+  font-weight: 650;
+  border-bottom: 1px solid #ffffff1c;
+  margin-bottom: 0.3rem;
+}
+.tracks button {
+  width: 100%;
+  justify-content: space-between;
+  text-align: left;
+  overflow-wrap: anywhere;
+  line-height: 1.4;
+  padding: 0.65rem 0.75rem;
+  border-radius: 0.6rem;
+}
+.tracks button svg {
+  flex: none;
+}
+.tracks button[aria-pressed="true"] {
+  background: #a18aff29;
+  color: #c1b4ff;
+}
+@media (max-width: 850px) {
+  .bar {
+    gap: 0.15rem;
+    flex-wrap: wrap;
+  }
+  .bar input {
+    display: none;
+  }
+  .bar button {
+    padding: 0.34rem;
+  }
+  .bar span {
+    font-size: 0.75rem;
+  }
+}
+.failure,
+.center {
+  position: absolute;
+  inset: 0;
+  margin: auto;
+  width: fit-content;
+  height: fit-content;
+}
+.failure button {
+  margin: 0.8rem auto;
+}

@@ -1,0 +1,125 @@
+import { Artwork } from "../components/Artwork.jsx";
+import { useEffect, useState } from "react";
+import { api, art, fields, list } from "../services/api.js";
+import { useSession } from "../app/session.js";
+import { itemPath } from "../app/navigation.js";
+import { useData } from "../hooks/useData.jsx";
+import {
+  Backdrop,
+  Meta,
+  Favorite,
+  PlayButton,
+} from "../components/MediaActions.jsx";
+import { Rail, Libraries } from "../components/MediaList.jsx";
+
+function Hero({ items }) {
+  const [idx, set] = useState(0),
+    [pause, hold] = useState(false),
+    { prefs } = useSession();
+  const i = items[idx] || items[0];
+  useEffect(() => {
+    if (
+      pause ||
+      !prefs.rotate ||
+      items.length < 2 ||
+      matchMedia("(prefers-reduced-motion: reduce)").matches
+    )
+      return;
+    const timer = setTimeout(() => set((idx + 1) % items.length), 12000);
+    return () => clearTimeout(timer);
+  }, [pause, idx, items, prefs.rotate]);
+  return (
+    <header
+      className="hero"
+      onMouseEnter={() => hold(true)}
+      onMouseLeave={() => hold(false)}
+      onFocus={() => hold(true)}
+      onBlur={() => hold(false)}
+    >
+      <Backdrop item={i} />
+      <div className="heroBody" key={i.Id}>
+        <a href={"#" + itemPath(i)} className="logo" title={i.Name}>
+          {i.ImageTags?.Logo && (
+            <Artwork src={art(i, "Logo", 900)} alt={i.Name} />
+          )}
+          <h1>{i.Name}</h1>
+        </a>
+        <Meta item={i} />
+        <div className="actions">
+          <PlayButton item={i} hero />
+          <Favorite item={i} />
+        </div>
+      </div>
+      {items.length > 1 && (
+        <div className="dots">
+          {items.map((x, k) => (
+            <button
+              key={x.Id}
+              title={x.Name}
+              aria-pressed={idx === k}
+              onClick={() => set(k)}
+            />
+          ))}
+        </div>
+      )}
+    </header>
+  );
+}
+function Home() {
+  const {
+    user: { Id: userId },
+    patch,
+  } = useSession();
+  const [data, fallback] = useData(
+    async (signal) => {
+      const get = (path, q = {}) =>
+        api(
+          path,
+          { userId, fields, limit: 28, ...q },
+          "GET",
+          undefined,
+          signal,
+        );
+      const [resume, recent, movies, next, views] = await Promise.all([
+        get("/UserItems/Resume", { mediaTypes: "Video" }),
+        get("/Items/Latest", {
+          includeItemTypes: "Movie,Series,Episode,Video",
+          groupItems: true,
+        }),
+        list(
+          userId,
+          { includeItemTypes: "Movie", limit: 24, sortBy: "Random" },
+          signal,
+        ),
+        get("/Shows/NextUp").catch(() => null),
+        api("/UserViews", { userId }),
+      ]);
+      const featured = movies.Items.sort(
+        (a, b) =>
+          Number(!!b.BackdropImageTags?.length) -
+          Number(!!a.BackdropImageTags?.length),
+      ).slice(0, 5);
+      return {
+        resume: resume.Items,
+        recent,
+        featured,
+        next: next?.Items,
+        views: views.Items,
+      };
+    },
+    [userId],
+  );
+  if (!data) return fallback;
+  const { featured, resume, recent, next, views } = data;
+  return (
+    <div className={featured.length ? "home" : "page"}>
+      {featured.length ? <Hero items={featured.map(patch)} /> : <h1>Home</h1>}
+      <Rail name="Continue Watching" items={resume} />
+      <Rail name="Recently Added" items={recent} />
+      <Rail name="Next Up" items={next} />
+      <Libraries items={views} />
+    </div>
+  );
+}
+
+export { Home };

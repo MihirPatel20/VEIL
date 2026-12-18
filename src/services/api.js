@@ -4,20 +4,36 @@ export const params = (q) =>
   new URLSearchParams(
     Object.entries(q).filter(([, v]) => v != null && v !== ""),
   ).toString();
-export async function api(path, q = {}, method = "GET", data, signal) {
-  const local = ["/login", "/logout"].includes(path);
-  const r = await fetch((local ? "" : "/jf") + path + "?" + params(q), {
+export async function requestJson(
+  url,
+  { method, data, signal, local = false, keepalive = false, required = false },
+) {
+  const r = await fetch(url, {
     method,
-    headers: { "X-Aether": "1", "Content-Type": "application/json" },
+    headers: { "X-Veil": "1", "Content-Type": "application/json" },
     body: JSON.stringify(data),
     signal,
-    keepalive: path.includes("Stopped"),
+    keepalive,
   });
   if (r.status === 401 && !local) window.dispatchEvent(new Event("expired"));
   const value = await r.json().catch(() => null);
-  if (!r.ok)
-    throw new Error(value?.error || "Request failed (" + r.status + ")");
+  if (!r.ok || (required && value == null)) {
+    const fallback = required
+      ? "Account tools unavailable. Check the VEIL proxy and restart it."
+      : "Request failed (" + r.status + ")";
+    throw new Error(value?.error || fallback);
+  }
   return value;
+}
+export function api(path, q = {}, method = "GET", data, signal) {
+  const local = path === "/login" || path === "/logout";
+  return requestJson((local ? "" : "/jf") + path + "?" + params(q), {
+    method,
+    data,
+    signal,
+    local,
+    keepalive: path.includes("Stopped"),
+  });
 }
 export const title = (i) =>
   i.SeriesName

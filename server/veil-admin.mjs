@@ -24,7 +24,7 @@ const editable = (i) => ({
 });
 const failure = (status, message) =>
   Object.assign(new Error(message), { status });
-export async function aetherAdmin(req, res, { server, authorization }) {
+export async function veilAdmin(req, res, { server, authorization }) {
   const send = (status, data) => {
     res.writeHead(status, {
       "Content-Type": "application/json",
@@ -33,7 +33,7 @@ export async function aetherAdmin(req, res, { server, authorization }) {
     res.end(JSON.stringify(data));
   };
   const url = new URL(req.url, "http://localhost");
-  const action = req.method + " " + url.pathname.slice("/jf/aether/".length);
+  const action = req.method + " " + url.pathname.slice("/jf/veil/".length);
   const abort = new AbortController();
   res.on("close", () => abort.abort());
   async function call(path, method = "GET", payload) {
@@ -64,7 +64,7 @@ export async function aetherAdmin(req, res, { server, authorization }) {
     return data ? JSON.parse(data) : null;
   }
   try {
-    if (req.headers["x-aether"] !== "1") throw failure(403, "Invalid request.");
+    if (req.headers["x-veil"] !== "1") throw failure(403, "Invalid request.");
     const me = await call("/Users/Me");
     if (!me?.Id) throw failure(401, "Sign in again.");
     const admin = me.Policy?.IsAdministrator === true;

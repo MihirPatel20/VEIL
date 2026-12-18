@@ -2,21 +2,31 @@ import { execFileSync } from "node:child_process";
 import { setTimeout as delay } from "node:timers/promises";
 
 function powershell(command) {
-  return execFileSync("powershell.exe", [
-    "-NoProfile", "-NonInteractive", "-Command",
-    "$ErrorActionPreference='Stop'; " + command,
-  ], { encoding: "utf8", windowsHide: true }).trim();
+  return execFileSync(
+    "powershell.exe",
+    [
+      "-NoProfile",
+      "-NonInteractive",
+      "-Command",
+      "$ErrorActionPreference='Stop'; " + command,
+    ],
+    { encoding: "utf8", windowsHide: true },
+  ).trim();
 }
 
-const status = () => powershell("(Get-Service JellyfinServer).Status.ToString()");
+const status = () =>
+  powershell("(Get-Service JellyfinServer).Status.ToString()");
 
 async function startJellyfin() {
   const initial = status();
   if (initial === "Running") {
-    console.log("Jellyfin is already running. It will stay running after VEIL exits.");
+    console.log(
+      "Jellyfin is already running. It will stay running after VEIL exits.",
+    );
     return;
   }
-  if (initial !== "Stopped") throw new Error("Jellyfin is " + initial + ". Retry once it settles.");
+  if (initial !== "Stopped")
+    throw new Error("Jellyfin is " + initial + ". Retry once it settles.");
 
   // A separate elevated process survives console closure. Only service control
   // runs elevated. The VEIL web server retains the user's normal privileges.
@@ -40,16 +50,25 @@ async function startJellyfin() {
     }
   `;
   const encoded = Buffer.from(watcher, "utf16le").toString("base64");
-  console.log("Approve the Windows prompt to start Jellyfin and stop it when VEIL exits.");
+  console.log(
+    "Approve the Windows prompt to start Jellyfin and stop it when VEIL exits.",
+  );
   const pid = powershell(
-    `(Start-Process "$PSHOME\\powershell.exe" -Verb RunAs -WindowStyle Hidden -PassThru -ArgumentList '-NoProfile -NonInteractive -EncodedCommand ${encoded}').Id`
+    `(Start-Process "$PSHOME\\powershell.exe" -Verb RunAs -WindowStyle Hidden -PassThru -ArgumentList '-NoProfile -NonInteractive -EncodedCommand ${encoded}').Id`,
   );
   for (let attempt = 0; attempt < 60; attempt++) {
     await delay(1000);
     if (status() === "Running") return;
-    if (!powershell(`Get-Process -Id ${Number(pid)} -ErrorAction SilentlyContinue | Select-Object -ExpandProperty Id`)) break;
+    if (
+      !powershell(
+        `Get-Process -Id ${Number(pid)} -ErrorAction SilentlyContinue | Select-Object -ExpandProperty Id`,
+      )
+    )
+      break;
   }
-  throw new Error("Jellyfin did not start. Check JellyfinServer in Windows Services.");
+  throw new Error(
+    "Jellyfin did not start. Check JellyfinServer in Windows Services.",
+  );
 }
 
 try {

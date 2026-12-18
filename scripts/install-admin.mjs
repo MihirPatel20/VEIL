@@ -11,14 +11,17 @@ process.chdir(fileURLToPath(new URL("../", import.meta.url)));
 const files = ["src/App.jsx", "server/server.mjs"];
 const backup = "backups/before-admin";
 // Keep the original backup layout readable after moving the server.
-const backupPath = f => backup + "/" + f.replace(/^server\//, "");
+const backupPath = (f) => backup + "/" + f.replace(/^server\//, "");
 if (process.argv.includes("--restore")) {
   for (const f of files)
     if (!existsSync(backupPath(f))) throw Error("Backup unavailable.");
   for (const f of files) {
     if (f === "server/server.mjs") {
       const original = readFileSync(backupPath(f), "utf8");
-      writeFileSync(f, original.replace('new URL("./dist"', 'new URL("../dist"'));
+      writeFileSync(
+        f,
+        original.replace('new URL("./dist"', 'new URL("../dist"'),
+      );
     } else copyFileSync(backupPath(f), f);
   }
   console.log("Restored both original files. Rebuild and restart.");
@@ -26,15 +29,18 @@ if (process.argv.includes("--restore")) {
 }
 const [app, server] = files.map((f) => readFileSync(f, "utf8"));
 const check = (test, msg) => {
-  if (!test)
-    throw Error(msg + " No project files changed. See docs/admin.md.");
+  if (!test) throw Error(msg + " No project files changed. See docs/admin.md.");
 };
-if (app.includes("<AccountMenu ") && server.includes("aetherAdmin(req")) {
+const sidebar =
+  app.includes("import { Shell }") && existsSync("src/components/Sidebar.jsx")
+    ? readFileSync("src/components/Sidebar.jsx", "utf8")
+    : app;
+if (sidebar.includes("<AccountMenu") && /veilAdmin\(\s*req/.test(server)) {
   console.log("Already installed. Rebuild and restart.");
   process.exit(0);
 }
 check(
-  !app.includes("AccountMenu") && !server.includes("aetherAdmin"),
+  !app.includes("AccountMenu") && !server.includes("veilAdmin"),
   "Existing or partial integration detected.",
 );
 const region = app.match(
@@ -70,7 +76,7 @@ check(
   "Could not identify the authenticated proxy route.",
 );
 for (const f of [
-  "server/aether-admin.mjs",
+  "server/veil-admin.mjs",
   "src/components/AccountMenu.jsx",
   "src/styles/account-menu.css",
 ])
@@ -87,12 +93,12 @@ const updatedApp =
     ),
   );
 const updatedServer =
-  'import {aetherAdmin} from "./aether-admin.mjs";\n' +
+  'import {veilAdmin} from "./veil-admin.mjs";\n' +
   server.replace(
     target,
     () =>
       target +
-      '\n  if (url.pathname.startsWith("/jf/aether/")) return aetherAdmin(req,res,{server:s.server,authorization:auth(s)});\n  ',
+      '\n  if (url.pathname.startsWith("/jf/veil/")) return veilAdmin(req,res,{server:s.server,authorization:auth(s)});\n  ',
   );
 const checked = spawnSync(
   process.execPath,

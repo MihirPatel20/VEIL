@@ -16,7 +16,14 @@ The first command installs dependencies from the lockfile. The second generates 
 
 ## Project layout
 
-- src/ contains App.jsx, main.jsx, components, services and styles.
+- src/main.jsx mounts the React app. src/App.jsx manages sign-in and logout.
+- src/app/ contains the application shell, session context and navigation.
+- src/pages/ contains the login, home, browse, details and preferences screens.
+- src/components/ contains shared UI, including navigation, media cards and the player.
+- src/player/ contains stream negotiation, playback sessions, bitrates and gestures.
+- src/hooks/ and src/services/ hold shared data loading and Jellyfin requests.
+- src/styles/style.css imports the stylesheets in cascade order.
+- assets/branding/ holds design originals excluded from the production build.
 - public/ contains static images and icons.
 - server/ contains the Jellyfin proxy and admin routes.
 - scripts/ contains the Windows launcher helper and admin installer.
@@ -27,7 +34,7 @@ The first command installs dependencies from the lockfile. The second generates 
 
 For development, run npm.cmd start and npm.cmd run dev in separate terminals. Open http://localhost:5173 for hot reload. Restart the Node process after server changes or rebuilding dist.
 
-For subsequent launches, npm.cmd start or Start-AETHER.cmd starts VEIL. The Windows launcher rebuilds first and manages the local Jellyfin service if it starts it. Run npm.cmd ci again if you change the locked dependencies.
+For subsequent launches, npm.cmd start or Start-VEIL.cmd starts VEIL. The Windows launcher rebuilds first and manages the local Jellyfin service if it starts it. Run npm.cmd ci again if you change the locked dependencies.
 
 ## Connecting to Jellyfin
 

@@ -1,6 +1,6 @@
-import React, { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Menu, X } from "lucide-react";
-import AccountMenu from "./AccountMenu";
+import AccountMenu from "./AccountMenu.jsx";
 import "../styles/mobile-navigation.css";
 
 export default function MobileNavigation({
