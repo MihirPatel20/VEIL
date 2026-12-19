@@ -261,7 +261,7 @@ function Details({ id }) {
     useSession();
   const [data, wait] = useData(async () => {
     const q = { userId: user.Id },
-      detailFields = fields + ",MediaSources,People,Chapters",
+      detailFields = fields + ",MediaSources,People,Chapters,Trickplay",
       item = await api("/Items/" + id, { ...q, fields: detailFields });
     let first = item;
     if (item.Type === "Series") {

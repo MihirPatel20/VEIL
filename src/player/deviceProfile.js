@@ -7,7 +7,25 @@ function canPlay(mime) {
   }
 }
 
+function supportsHdr() {
+  try {
+    return Boolean(window.matchMedia?.("(dynamic-range: high)").matches);
+  } catch {
+    return false;
+  }
+}
+
+function supportsDolbyVision() {
+  return (
+    supportsHdr() &&
+    (canPlay('video/mp4; codecs="dvh1.05.06"') ||
+      canPlay('video/mp4; codecs="dvhe.05.06"'))
+  );
+}
+
 function device(rate, force) {
+  const hdr = supportsHdr();
+  const dovi = supportsDolbyVision();
   const mp4Video = ["h264"];
   const hevc8 =
     canPlay('video/mp4; codecs="hev1.1.6.L93.B0"') ||
@@ -30,6 +48,12 @@ function device(rate, force) {
     webmVideo.push("av1");
   }
 
+  const allowedRanges = dovi
+    ? "SDR|HDR10|HDR10Plus|HLG|DOVI|DOVIWithHDR10|DOVIWithHLG|DOVIWithSDR"
+    : hdr
+      ? "SDR|HDR10|HDR10Plus|HLG|DOVIWithHDR10|DOVIWithHLG|DOVIWithSDR"
+      : "SDR";
+
   const codecProfiles = [
     {
       Type: "Video",
@@ -39,6 +63,12 @@ function device(rate, force) {
           Condition: "LessThanEqual",
           Property: "VideoBitDepth",
           Value: "8",
+          IsRequired: false,
+        },
+        {
+          Condition: "EqualsAny",
+          Property: "VideoRangeType",
+          Value: allowedRanges,
           IsRequired: false,
         },
       ],
@@ -53,6 +83,26 @@ function device(rate, force) {
           Condition: "LessThanEqual",
           Property: "VideoBitDepth",
           Value: hevc10 ? "10" : "8",
+          IsRequired: false,
+        },
+        {
+          Condition: "EqualsAny",
+          Property: "VideoRangeType",
+          Value: allowedRanges,
+          IsRequired: false,
+        },
+      ],
+    });
+  }
+  if (mp4Video.includes("av1") || webmVideo.includes("av1")) {
+    codecProfiles.push({
+      Type: "Video",
+      Codec: "av1",
+      Conditions: [
+        {
+          Condition: "EqualsAny",
+          Property: "VideoRangeType",
+          Value: allowedRanges,
           IsRequired: false,
         },
       ],
@@ -116,4 +166,4 @@ const textTrack = (t) =>
   t &&
   (t.IsTextSubtitleStream ??
     /^(webvtt|vtt|srt|subrip|ass|ssa|ttml|mov_text)$/i.test(t.Codec));
-export { device, textTrack };
+export { device, textTrack, supportsHdr, supportsDolbyVision };

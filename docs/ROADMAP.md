@@ -9,36 +9,36 @@ Status legend:
 
 ---
 
-## Phase 1 — Playback Perfection (P0)
+## Phase 1 — Playback Perfection (P0) — COMPLETE
 
 1. **Skip Intro / Skip Outro / Recap / Preview / Ad** *(Implemented)*
-   - `GET /MediaSegments/{id}` allowlisted in `server/server.mjs`; timed skip pill in `Player.jsx` jumps to `EndTicks`.
+   - `GET /MediaSegments/{id}` allowlisted in `server/server.mjs`; timed skip pill in `Player.jsx` plus optional **Auto-skip intros** toggle in Settings.
    - *Requires Jellyfin 10.10+ (or compatible MediaSegments provider).*
 
-2. **Trickplay Timeline Thumbnails** *(Pending)*
-   - Preview thumbnails when hovering/scrubbing the seek bar (`GET /Videos/{id}/Trickplay/{width}/tiles.m3u8`).
+2. **Trickplay Timeline Thumbnails** *(Implemented)*
+   - Reads `item.Trickplay` sprites (requested in `Details.jsx`) and displays floating hover thumbnail + timestamp + chapter name above the seek bar via `/jf/Videos/{id}/Trickplay/{width}/{tile}.jpg`. Falls back cleanly to timestamp + chapter name when Trickplay is unavailable.
 
-3. **Chapter Navigation & Timeline Markers** *(Partial — thumbnails pending)*
-   - Chapters menu + visual timeline markers on the seek bar are implemented in `Player.jsx`.
-   - *Remaining:* chapter preview thumbnail images.
+3. **Chapter Navigation, Timeline Markers & Thumbnails** *(Implemented)*
+   - Chapters menu with thumbnail previews (`/Items/{id}/Images/Chapter/{idx}`, allowlisted in `server/server.mjs`) and visual chapter markers on the seek bar.
 
 4. **Multiple Movie/Video Versions & Editions** *(Implemented)*
-   - Version picker in `Details.jsx` when `MediaSources.length > 1`; resets audio/sub selections when switching versions and passes `MediaSourceId` to `PlaybackInfo`.
+   - Version picker both on `Details.jsx` and inside `Player.jsx` when `MediaSources.length > 1`; resets audio/sub selections when switching versions and passes `MediaSourceId` to `PlaybackInfo`.
 
 5. **Playback Statistics Overlay ("Stats for Nerds")** *(Implemented)*
-   - Live 1s-refreshed overlay in `Player.jsx` showing play method, container, video/audio codec, resolution, bitrate, buffer ahead, and dropped frames.
+   - Live 1s-refreshed overlay in `Player.jsx` showing play method, container, video codec + resolution + HDR range + FPS, display HDR capability, audio codec, bitrate, buffer ahead, and dropped frames.
 
-6. **Adaptive Codec Detection & Remux Optimization** *(Partial — HDR/DV pending)*
-   - Probes `probably` support for H.264, HEVC (8/10-bit), AV1, Opus, FLAC, AC3, and EAC3 in `deviceProfile.js`.
-   - Avoids forcing transcode when the user explicitly selects the default audio track.
-   - *Remaining:* HDR/Dolby Vision capability probing and dedicated remux optimization.
+6. **Adaptive Codec Detection & HDR/Dolby Vision Probing** *(Implemented)*
+   - Probes `probably` support for H.264, HEVC (8/10-bit), AV1, Opus, FLAC, AC3, EAC3, HDR (`dynamic-range: high`), and Dolby Vision (`dvh1`/`dvhe`) in `deviceProfile.js` with `VideoRangeType` codec profiles.
+   - Honors `AudioLanguagePreference` and locks non-first audio tracks via HLS (`force: true`) so HTML5 DirectPlay never falls back to track 0.
 
 7. **Official Audio/Subtitle Language Defaults (`UserConfiguration`)** *(Implemented)*
-   - `POST /Users/Configuration` allowlisted; `Preferences.jsx` fetches live `/Users/Me` on mount, merges cleanly without clobbering unknown fields, disables controls while loading/saving, and rolls back on failure.
+   - `POST /Users/Configuration` allowlisted; `Preferences.jsx` syncs `AudioLanguagePreference`, `SubtitleLanguagePreference`, `SubtitleMode`, `PlayDefaultAudioTrack`, `RememberAudioSelections`, and `RememberSubtitleSelections` against live `/Users/Me` with rollback on error.
 
-8. **Picture-in-Picture & Subtitle Appearance / Sync** *(Partial — timing/audio sync pending)*
-   - PiP button (with clean exit on unmount) and persistent **Small / Medium / Large** subtitle size (`::cue` CSS variable) are implemented.
-   - *Remaining:* subtitle color/background customization, subtitle timing offset, and audio sync offset.
+8. **Picture-in-Picture & Subtitle Appearance / Timing / Audio Sync** *(Implemented)*
+   - PiP button (with clean exit on unmount).
+   - Persistent subtitle appearance (**Size S/M/L/XL**, **Color White/Yellow/Cyan**, **Background None/Dim/Solid**) via CSS `::cue`.
+   - Live `WeakMap`-backed **Subtitle timing offset** (`-5.0s` to `+5.0s`, `0.25s` steps) with zero drift.
+   - Lazy Web Audio `DelayNode` **Audio delay offset** (`0ms` to `+2000ms`, `50ms` steps) attached only when `> 0ms`.
 
 ---
 

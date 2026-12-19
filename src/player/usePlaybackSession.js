@@ -274,7 +274,10 @@ export function usePlaybackSession({
         audioCodec: audioStream?.Codec,
         width: videoStream?.Width,
         height: videoStream?.Height,
+        videoRange: videoStream?.VideoRangeType || videoStream?.VideoRange,
+        fps: videoStream?.RealFrameRate || videoStream?.AverageFrameRate,
         mediaSourceId: source.Id,
+        sources: data.MediaSources || [],
       });
       if (textTrack(selected)) {
         const tr = document.createElement("track");

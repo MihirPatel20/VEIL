@@ -30,12 +30,28 @@ import {
   Activity,
   PictureInPicture2,
   ListOrdered,
+  Layers,
 } from "lucide-react";
 import { useRef, useState, useEffect } from "react";
 import { usePlaybackSession } from "../player/usePlaybackSession.js";
 import { saveStreamPrefs } from "../player/streamPrefs.js";
+import { supportsHdr, supportsDolbyVision } from "../player/deviceProfile.js";
 
 import { api, clock, position, title, T } from "../services/api.js";
+
+function pickTrickplay(item, mediaSourceId) {
+  const map = item?.Trickplay;
+  if (!map || typeof map !== "object") return null;
+  const bySource =
+    (mediaSourceId && map[mediaSourceId]) || Object.values(map)[0];
+  if (!bySource || typeof bySource !== "object") return null;
+  const entries = Object.entries(bySource)
+    .map(([w, meta]) => ({ width: Number(w), ...meta }))
+    .filter((e) => e.width > 0 && e.Interval > 0 && e.TileWidth > 0 && e.TileHeight > 0);
+  if (!entries.length) return null;
+  entries.sort((a, b) => Math.abs(a.width - 320) - Math.abs(b.width - 320));
+  return entries[0];
+}
 
 export default function Player({
   item,
@@ -63,7 +79,13 @@ export default function Player({
     [speed, pace] = useState(1),
     [segments, setSegments] = useState([]),
     [showStats, setShowStats] = useState(false),
-    [, setStatsTick] = useState(0);
+    [, setStatsTick] = useState(0),
+    [subOffset, setSubOffset] = useState(0),
+    [audioDelay, setAudioDelay] = useState(0),
+    [hoverSeek, setHoverSeek] = useState(null);
+  const cueOriginsRef = useRef(new WeakMap());
+  const autoSkippedRef = useRef(new Set());
+  const audioGraphRef = useRef(null);
   const {
     choice,
     choose,
@@ -258,9 +280,62 @@ export default function Player({
       if (document.pictureInPictureElement === video.current) {
         document.exitPictureInPicture().catch(() => {});
       }
+      if (audioGraphRef.current?.ctx) {
+        audioGraphRef.current.ctx.close().catch(() => {});
+        audioGraphRef.current = null;
+      }
       releaseOrientation();
     };
   }, []);
+  useEffect(() => {
+    const v = video.current;
+    if (!v) return;
+    if (audioDelay <= 0) {
+      if (audioGraphRef.current) {
+        audioGraphRef.current.delay.delayTime.value = 0;
+      }
+      return;
+    }
+    try {
+      if (!audioGraphRef.current) {
+        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+        if (!AudioCtx) return;
+        const ctx = new AudioCtx();
+        const src = ctx.createMediaElementSource(v);
+        const delay = ctx.createDelay(2.0);
+        src.connect(delay);
+        delay.connect(ctx.destination);
+        audioGraphRef.current = { ctx, delay };
+      }
+      audioGraphRef.current.ctx.resume?.().catch(() => {});
+      audioGraphRef.current.delay.delayTime.value = Math.min(2, audioDelay / 1000);
+    } catch {
+      // Ignore if Web Audio routing is unavailable for this element/stream.
+    }
+  }, [audioDelay]);
+  useEffect(() => {
+    const v = video.current;
+    if (!v) return;
+    function applyOffset() {
+      for (let i = 0; i < v.textTracks.length; i++) {
+        const cues = v.textTracks[i].cues;
+        if (!cues) continue;
+        for (let j = 0; j < cues.length; j++) {
+          const cue = cues[j];
+          let orig = cueOriginsRef.current.get(cue);
+          if (!orig) {
+            orig = { start: cue.startTime, end: cue.endTime };
+            cueOriginsRef.current.set(cue, orig);
+          }
+          cue.startTime = Math.max(0, orig.start + subOffset);
+          cue.endTime = Math.max(0.05, orig.end + subOffset);
+        }
+      }
+    }
+    applyOffset();
+    const t = setInterval(applyOffset, 1000);
+    return () => clearInterval(t);
+  }, [subOffset, info?.sub]);
   useEffect(() => {
     if (!showStats) return;
     const id = setInterval(() => setStatsTick((n) => n + 1), 1000);
@@ -432,6 +507,29 @@ export default function Player({
     const end = (seg.EndTicks || 0) / T;
     return end > start && time >= start && time < end - 0.5;
   });
+  useEffect(() => {
+    if (
+      !prefs.autoSkipIntro ||
+      !activeSegment ||
+      activeSegment.Type !== "Intro"
+    )
+      return;
+    const segKey = activeSegment.Id || activeSegment.StartTicks;
+    if (autoSkippedRef.current.has(segKey)) return;
+    autoSkippedRef.current.add(segKey);
+    jump(activeSegment.EndTicks / T);
+    feedback("Skipped intro", 2000);
+  }, [activeSegment, prefs.autoSkipIntro]);
+  const trickplay = pickTrickplay(item, info?.mediaSourceId);
+  const sources = info?.sources || [];
+  if (sources.length > 1) {
+    menus.version = [
+      "Version",
+      Layers,
+      info?.mediaSourceId,
+      sources.map((s) => [s.Id, s.Name || s.Container || s.Id]),
+    ];
+  }
   const segmentLabel =
     activeSegment?.Type === "Outro"
       ? "Skip Outro"
@@ -469,7 +567,11 @@ export default function Player({
     <div
       className={"player " + (controls ? "" : "hide")}
       ref={root}
-      style={{ "--sub-size": prefs.subSize || "1.1em" }}
+      style={{
+        "--sub-size": prefs.subSize || "1.1em",
+        "--sub-color": prefs.subColor || "#ffffff",
+        "--sub-bg": prefs.subBg || "rgba(0, 0, 0, 0.72)",
+      }}
       onMouseMove={wake}
       onPointerDown={(e) => {
         wake();
@@ -495,9 +597,21 @@ export default function Player({
                   info?.width && info?.height
                     ? info.width + "×" + info.height
                     : null,
+                  info?.videoRange || null,
+                  info?.fps ? Math.round(info.fps * 10) / 10 + " fps" : null,
                 ]
                   .filter(Boolean)
                   .join(" · ") || "—"}
+              </strong>
+            </div>
+            <div>
+              <span>Display HDR</span>
+              <strong>
+                {supportsDolbyVision()
+                  ? "Dolby Vision"
+                  : supportsHdr()
+                    ? "HDR"
+                    : "SDR"}
               </strong>
             </div>
             <div>
@@ -670,7 +784,79 @@ export default function Player({
             <output className="bar-status">{hint}</output>
           )}
           {warning && <p>{warning}</p>}
-          <div className="seek-wrap">
+          <div
+            className="seek-wrap"
+            onPointerMove={(e) => {
+              if (!duration) return;
+              const rect = e.currentTarget.getBoundingClientRect();
+              const ratio = Math.max(
+                0,
+                Math.min(1, (e.clientX - rect.left) / rect.width),
+              );
+              setHoverSeek({ ratio, sec: ratio * duration });
+            }}
+            onPointerLeave={() => setHoverSeek(null)}
+          >
+            {hoverSeek && duration > 0 && (() => {
+              const ms = hoverSeek.sec * 1000;
+              const hoverCh = chapters.reduce(
+                (acc, ch) =>
+                  hoverSeek.sec >= (ch.StartPositionTicks || 0) / T ? ch : acc,
+                null,
+              );
+              let spriteStyle = null;
+              if (trickplay) {
+                const perTile = trickplay.TileWidth * trickplay.TileHeight;
+                const thumbIdx = Math.min(
+                  (trickplay.ThumbnailCount || 1) - 1,
+                  Math.max(0, Math.floor(ms / trickplay.Interval)),
+                );
+                const tileIdx = Math.floor(thumbIdx / perTile);
+                const offsetInTile = thumbIdx % perTile;
+                const col = offsetInTile % trickplay.TileWidth;
+                const row = Math.floor(offsetInTile / trickplay.TileWidth);
+                const scale = 160 / trickplay.Width;
+                const h = Math.round((trickplay.Height || trickplay.Width * 0.5625) * scale);
+                const url =
+                  "/jf/Videos/" +
+                  item.Id +
+                  "/Trickplay/" +
+                  trickplay.width +
+                  "/" +
+                  tileIdx +
+                  ".jpg" +
+                  (info?.mediaSourceId
+                    ? "?mediaSourceId=" + encodeURIComponent(info.mediaSourceId)
+                    : "");
+                spriteStyle = {
+                  width: 160 + "px",
+                  height: h + "px",
+                  backgroundImage: `url("${url}")`,
+                  backgroundSize:
+                    trickplay.TileWidth * 160 +
+                    "px " +
+                    trickplay.TileHeight * h +
+                    "px",
+                  backgroundPosition:
+                    "-" + col * 160 + "px -" + row * h + "px",
+                };
+              }
+              return (
+                <div
+                  className="seek-preview"
+                  style={{
+                    left:
+                      Math.max(8, Math.min(92, hoverSeek.ratio * 100)) + "%",
+                  }}
+                >
+                  {spriteStyle && (
+                    <div className="seek-thumb" style={spriteStyle} />
+                  )}
+                  <span>{clock(hoverSeek.sec)}</span>
+                  {hoverCh?.Name && <small>{hoverCh.Name}</small>}
+                </div>
+              );
+            })()}
             {duration > 0 &&
               chapters.map((ch, idx) => {
                 const posTicks = ch.StartPositionTicks || 0;
@@ -791,26 +977,146 @@ export default function Player({
                             </button>
                           </div>
                         )}
-                        {key === "sub" && updatePrefs && (
+                        {key === "audio" && (
                           <div className="sub-size-setting">
-                            <span>Size</span>
-                            {[
-                              ["0.9em", "Small"],
-                              ["1.1em", "Medium"],
-                              ["1.35em", "Large"],
-                            ].map(([size, name]) => (
+                            <span>Delay</span>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setAudioDelay((d) => Math.max(0, d - 50))
+                              }
+                            >
+                              −
+                            </button>
+                            <small>{audioDelay} ms</small>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setAudioDelay((d) => Math.min(2000, d + 50))
+                              }
+                            >
+                              +
+                            </button>
+                            {audioDelay > 0 && (
                               <button
-                                key={size}
                                 type="button"
-                                aria-pressed={(prefs.subSize || "1.1em") === size}
+                                onClick={() => setAudioDelay(0)}
+                              >
+                                Reset
+                              </button>
+                            )}
+                          </div>
+                        )}
+                        {key === "sub" && (
+                          <>
+                            {updatePrefs && (
+                              <>
+                                <div className="sub-size-setting">
+                                  <span>Size</span>
+                                  {[
+                                    ["0.9em", "S"],
+                                    ["1.1em", "M"],
+                                    ["1.35em", "L"],
+                                    ["1.6em", "XL"],
+                                  ].map(([size, name]) => (
+                                    <button
+                                      key={size}
+                                      type="button"
+                                      aria-pressed={
+                                        (prefs.subSize || "1.1em") === size
+                                      }
+                                      onClick={() =>
+                                        updatePrefs({ ...prefs, subSize: size })
+                                      }
+                                    >
+                                      {name}
+                                    </button>
+                                  ))}
+                                </div>
+                                <div className="sub-size-setting">
+                                  <span>Color</span>
+                                  {[
+                                    ["#ffffff", "White"],
+                                    ["#fde047", "Yellow"],
+                                    ["#67e8f9", "Cyan"],
+                                  ].map(([color, name]) => (
+                                    <button
+                                      key={color}
+                                      type="button"
+                                      aria-pressed={
+                                        (prefs.subColor || "#ffffff") === color
+                                      }
+                                      onClick={() =>
+                                        updatePrefs({
+                                          ...prefs,
+                                          subColor: color,
+                                        })
+                                      }
+                                    >
+                                      {name}
+                                    </button>
+                                  ))}
+                                </div>
+                                <div className="sub-size-setting">
+                                  <span>Bg</span>
+                                  {[
+                                    ["transparent", "None"],
+                                    ["rgba(0, 0, 0, 0.72)", "Dim"],
+                                    ["rgba(0, 0, 0, 0.96)", "Solid"],
+                                  ].map(([bg, name]) => (
+                                    <button
+                                      key={bg}
+                                      type="button"
+                                      aria-pressed={
+                                        (prefs.subBg ||
+                                          "rgba(0, 0, 0, 0.72)") === bg
+                                      }
+                                      onClick={() =>
+                                        updatePrefs({ ...prefs, subBg: bg })
+                                      }
+                                    >
+                                      {name}
+                                    </button>
+                                  ))}
+                                </div>
+                              </>
+                            )}
+                            <div className="sub-size-setting">
+                              <span>Timing</span>
+                              <button
+                                type="button"
                                 onClick={() =>
-                                  updatePrefs({ ...prefs, subSize: size })
+                                  setSubOffset((o) =>
+                                    Math.max(-5, Math.round((o - 0.25) * 100) / 100),
+                                  )
                                 }
                               >
-                                {name}
+                                −
                               </button>
-                            ))}
-                          </div>
+                              <small>
+                                {subOffset > 0 ? "+" : ""}
+                                {subOffset.toFixed(2)}s
+                              </small>
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setSubOffset((o) =>
+                                    Math.min(5, Math.round((o + 0.25) * 100) / 100),
+                                  )
+                                }
+                              >
+                                +
+                              </button>
+                              {subOffset !== 0 && (
+                                <button
+                                  type="button"
+                                  onClick={() => setSubOffset(0)}
+                                >
+                                  Reset
+                                </button>
+                              )}
+                            </div>
+                          </>
                         )}
                         {!options.length && <small>No tracks available</small>}
                         {options.map(([value, name]) => (
@@ -826,7 +1132,20 @@ export default function Player({
                               if (key === "fit") setZoom(1);
                               if (value === current) return;
                               if (key === "fit") setFit(value);
-                              else if (key === "chapters") {
+                              else if (key === "version") {
+                                saveStreamPrefs(user.Id, item.Id, {
+                                  mediaSourceId: value,
+                                  audio: undefined,
+                                  sub: undefined,
+                                });
+                                choose({
+                                  ...choice,
+                                  mediaSourceId: value,
+                                  audio: undefined,
+                                  sub: undefined,
+                                  force: false,
+                                });
+                              } else if (key === "chapters") {
                                 const ch = chapters[value];
                                 if (ch) jump(ch.StartPositionTicks / T);
                               } else if (key === "speed") {
@@ -835,7 +1154,24 @@ export default function Player({
                               } else select(key, value);
                             }}
                           >
-                            {name}
+                            {key === "chapters" && (
+                              <img
+                                className="chapter-thumb"
+                                src={
+                                  "/jf/Items/" +
+                                  item.Id +
+                                  "/Images/Chapter/" +
+                                  value +
+                                  "?maxWidth=160"
+                                }
+                                alt=""
+                                loading="lazy"
+                                onError={(ev) => {
+                                  ev.currentTarget.hidden = true;
+                                }}
+                              />
+                            )}
+                            <span>{name}</span>
                             {value === current && <Check size={17} />}
                           </button>
                         ))}

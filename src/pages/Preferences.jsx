@@ -116,6 +116,44 @@ function ServerLanguagePrefs({ user }) {
           <option value="None">None</option>
         </select>
       </label>
+      <label className="setting">
+        Play default audio track
+        <input
+          type="checkbox"
+          disabled={disabled}
+          checked={cfg?.PlayDefaultAudioTrack !== false}
+          onChange={() =>
+            save({ PlayDefaultAudioTrack: cfg?.PlayDefaultAudioTrack === false })
+          }
+        />
+      </label>
+      <label className="setting">
+        Remember audio selections
+        <input
+          type="checkbox"
+          disabled={disabled}
+          checked={cfg?.RememberAudioSelections !== false}
+          onChange={() =>
+            save({
+              RememberAudioSelections: cfg?.RememberAudioSelections === false,
+            })
+          }
+        />
+      </label>
+      <label className="setting">
+        Remember subtitle selections
+        <input
+          type="checkbox"
+          disabled={disabled}
+          checked={cfg?.RememberSubtitleSelections !== false}
+          onChange={() =>
+            save({
+              RememberSubtitleSelections:
+                cfg?.RememberSubtitleSelections === false,
+            })
+          }
+        />
+      </label>
       {status && <small role="status">{status}</small>}
     </>
   );
@@ -175,6 +213,19 @@ function Preferences({ route, logout }) {
             <>
               {check("rotate", "Rotate featured movies")}
               {check("autoplay", "Play next episode automatically")}
+              <label className="setting">
+                Auto-skip intros
+                <input
+                  type="checkbox"
+                  checked={!!prefs.autoSkipIntro}
+                  onChange={() =>
+                    update({
+                      ...prefs,
+                      autoSkipIntro: !prefs.autoSkipIntro,
+                    })
+                  }
+                />
+              </label>
               {check("subs", "Use server subtitle defaults")}
               <label className="setting">
                 Show Continue Watching on Home
