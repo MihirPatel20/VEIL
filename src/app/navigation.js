@@ -7,7 +7,7 @@ import {
   Layers,
   Bookmark,
   Download,
-  Server,
+  LibraryBig,
   Settings,
 } from "lucide-react";
 
@@ -20,7 +20,7 @@ const nav = [
   ["collections", "Collections", Layers],
   ["watchlist", "Watchlist", Bookmark],
   ["downloads", "Downloads", Download],
-  ["sources", "Sources", Server],
+  ["sources", "Library", LibraryBig],
   ["settings", "Settings", Settings],
 ];
 const go = (path) => (location.hash = path);

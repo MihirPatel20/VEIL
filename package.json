@@ -7,6 +7,7 @@
     "build": "vite build",
     "preview": "vite preview",
     "test": "node tests/run.mjs",
+    "test:languages": "node tests/language-prefs.mjs",
     "start": "node server/server.mjs"
   },
   "keywords": [],
@@ -14,10 +15,13 @@
   "type": "commonjs",
   "dependencies": {
     "@fontsource-variable/dm-sans": "5.3.1",
+    "@tesseract.js-data/eng": "1.0.0",
     "hls.js": "1.7.5",
     "lucide-react": "0.468.0",
+    "pngjs": "7.0.0",
     "react": "19.3.1",
-    "react-dom": "19.3.1"
+    "react-dom": "19.3.1",
+    "tesseract.js": "7.0.0"
   },
   "devDependencies": {
     "@vitejs/plugin-react": "^6.3.1",

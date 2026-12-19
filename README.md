@@ -56,15 +56,37 @@ $env:PORT = "4320"
 node .\server\server.mjs --open
 ~~~
 
+## Playlist poster regeneration for regular accounts
+
+Jellyfin requires elevated permission to upload item artwork, even for private playlists. VEIL checks ownership using the signed-in user's Jellyfin session before allowing a poster upload. Admin owners can use their normal session; regular owners need a server-side API key configured by the VEIL administrator.
+
+In Jellyfin's administrator dashboard, create an API key under API Keys. Add the following to the `.env` file in the VEIL project root:
+
+~~~dotenv
+VEIL_JELLYFIN_SERVER=http://localhost:8096
+VEIL_JELLYFIN_API_KEY=your_api_key_here
+~~~
+
+Stop VEIL and restart it to load the configuration:
+
+~~~powershell
+npm.cmd start
+~~~
+
+Use the exact Jellyfin base URL that users enter when signing into VEIL, including any reverse-proxy base path. The key is used only for the final playlist artwork upload to that configured server. It is never sent to the frontend or used for playlist reads. VEIL loads `.env` automatically at startup; existing process environment variables take precedence. The `.env` file is ignored by Git. Keep it private and revoke the API key in Jellyfin if you no longer need this feature.
+
 ## Using VEIL
+
+- Library artwork title detection runs locally on the VEIL server using Tesseract.js and bundled English OCR data. The artwork is scanned in the background once per image tag and library name. Results are cached in `.veil-cache/` and reused after restart. Use a library card's three-dot menu to select Automatic title, Always show title, or Hide title. If recognition or artwork loading fails, the title remains visible in automatic mode.
 
 - Home selects up to five movies from your account. Jellyfin backdrops, title logos, poster art and metadata determine the appearance. Missing logos fall back to text. The purple silk background appears while artwork loads or when it is unavailable. The desert image remains on the sign-in screen. Empty rails disappear.
 - Click a poster for details. Choose a season, play an episode, resume or restart. Use Sources to browse individual Jellyfin libraries. This client focuses on movies, series, episodes and video collections. Music, ebooks, live TV, casting and server administration are outside this build.
 - The plus button toggles Jellyfin Favorites, used as Watchlist. The eye button changes watched status. History lists played videos ordered by most recent play. Incomplete titles appear under Continue Watching when Jellyfin considers them resumable. Server thresholds decide whether progress is retained.
-- Downloads requests the original file when permitted. The Downloads screen records requests in this browser, up to 100 per server and profile. Your browser manages transfers, filenames and completion. Downloaded files are not an offline library.
+- Downloads saves videos into the device's browser-managed offline storage (OPFS), with a persistent IndexedDB queue and downloaded artwork. Download a movie, a season or a full show from its options; select an original file or compatible 1080p/720p/480p H.264/AAC video. Compatible downloads can select audio and burn in subtitles; original files keep their embedded streams and can save a selected text subtitle as WebVTT. The Downloads screen provides progress, pause, resume, cancellation, deletion and local playback. Original transfers resume from a byte offset if Jellyfin supports ranges; interrupted transcodes restart. Previously requested browser downloads are not automatically imported.
+- Offline playback requires a supported secure-context browser (localhost or HTTPS). For Android use the installed VEIL PWA through the Tailscale HTTPS URL. Build and restart VEIL, then open it while connected once to install its versioned offline shell. Downloads are separated by server and profile on the device. Clear site data to remove them completely; storage quotas and browser eviction apply. Keep VEIL open for active transfers; a closed PWA cannot reliably finish background transfers. Pending offline playback progress is synchronized when the same Jellyfin account reconnects, and newer server progress takes priority.
 - Player shortcuts include Space or K for play/pause, left/right for ten seconds, M for mute, F for fullscreen and Escape for closing. The sliders button opens audio, subtitle, bitrate and speed controls. Switching streams may briefly buffer. Settings stores per-profile defaults locally.
 - VEIL negotiates direct play or asks Jellyfin to serve HLS. Text subtitles use Jellyfin WebVTT conversion. Image subtitles require server burn-in. The server must support the requested conversion and the account must have playback and relevant transcoding permissions. The client does not install or configure FFmpeg on the server.
-- The local process keeps Jellyfin access tokens in memory and identifies browser sessions with an HttpOnly session cookie. Restarting the process requires sign-in. Explicit sign-out also requests Jellyfin token revocation. The browser retains the last server URL, device ID, preferences and download request history. Clear site data after use on a shared PC. No credentials or media are bundled. This client has no library deletion, account editing or server configuration actions.
+- The local process keeps Jellyfin access tokens in memory and identifies browser sessions with an HttpOnly session cookie. Restarting the process requires sign-in. Explicit sign-out also requests Jellyfin token revocation. The browser retains the last server URL, device ID, preferences and device-local downloads. The last successfully signed-in profile can access its saved downloads when the server is unreachable; an explicit sign-out or rejection of the session clears that offline profile. Local browser storage is not encrypted by VEIL; clear site data after use on a shared PC. No credentials or media are bundled.
 
 ## Troubleshooting
 

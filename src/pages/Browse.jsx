@@ -12,7 +12,8 @@ import {
   Copy,
   Shuffle,
 } from "lucide-react";
-import { api, list } from "../services/api.js";
+import { api, list, title } from "../services/api.js";
+import { loadRecentlyOpened, recordRecentlyOpened } from "../services/recentlyOpened.js";
 import { useSession, loadStored } from "../app/session.js";
 import { nav, itemPath } from "../app/navigation.js";
 import { useData } from "../hooks/useData.jsx";
@@ -22,9 +23,9 @@ import { Card, Grid } from "../components/MediaList.jsx";
 
 const mediaTypes = [
   ["", "All", Sparkles],
+  ["RecentlyOpened", "Recently opened", History],
   ["Movie", "Movies", Film],
   ["Series", "TV Shows", Tv],
-  ["Episode", "Episodes", SlidersHorizontal],
   ["BoxSet", "Collections", Copy],
 ];
 
@@ -89,53 +90,16 @@ function Browse({ route, id }) {
   );
   const [searchOpen, setSearchOpen] = useState(false);
   const searchBoxRef = useRef(null);
-  const recentOpenedKey = JSON.stringify([
-    "recently-opened",
-    localStorage.server,
-    user.Id,
-  ]);
-  const legacyLastKey = JSON.stringify([
-    "last-opened",
-    localStorage.server,
-    user.Id,
-  ]);
   function rememberOpened(item) {
-    if (!item?.Id || route !== "search") return;
-    const entry = {
-      Id: item.Id,
-      Name: item.Name,
-      SeriesName: item.SeriesName,
-      SeriesId: item.SeriesId,
-      Type: item.Type,
-      ProductionYear: item.ProductionYear,
-      ImageTags: item.ImageTags,
-      SeriesPrimaryImageTag: item.SeriesPrimaryImageTag,
-      ParentIndexNumber: item.ParentIndexNumber,
-      IndexNumber: item.IndexNumber,
-      RunTimeTicks: item.RunTimeTicks,
-      UserData: item.UserData,
-    };
-    const rawSaved = loadStored(recentOpenedKey, null);
-    const current = Array.isArray(rawSaved)
-      ? rawSaved.filter((x) => x?.Id)
-      : (() => {
-          const legacy = loadStored(legacyLastKey, null);
-          return legacy?.Id ? [legacy] : [];
-        })();
-    const next = [entry, ...current.filter((x) => x.Id !== item.Id)];
-    try {
-      localStorage.setItem(recentOpenedKey, JSON.stringify(next));
-    } catch {
-      // Ignore storage errors when browser storage is disabled.
-    }
+    if (route === "search") recordRecentlyOpened(user.Id, item);
   }
-  const savedOpened = loadStored(recentOpenedKey, null);
-  const recentlyOpened = Array.isArray(savedOpened)
-    ? savedOpened.filter((x) => x?.Id)
-    : (() => {
-        const legacy = loadStored(legacyLastKey, null);
-        return legacy?.Id ? [legacy] : [];
-      })();
+  const recentlyOpened = loadRecentlyOpened(user.Id);
+  const recentlyOpenedOnly = route === "search" && kind === "RecentlyOpened";
+  const filteredOpened = recentlyOpened.filter(item => {
+    const needle = term.trim().toLocaleLowerCase();
+    return !needle || [item.Name, item.OriginalTitle, item.SeriesName, title(item)]
+      .some(name => String(name || "").toLocaleLowerCase().includes(needle));
+  });
   useEffect(() => {
     const mq = window.matchMedia("(max-width: 700px)");
     const onChange = (e) => setIsMobile(e.matches);
@@ -197,7 +161,8 @@ function Browse({ route, id }) {
   };
   const query = {
     includeItemTypes:
-      kind || types[route] || "Movie,Series,BoxSet,Video,Episode",
+      (recentlyOpenedOnly ? "" : kind) || types[route] ||
+      (route === "search" ? "Movie,Series,BoxSet,Video" : "Movie,Series,BoxSet,Video,Episode"),
     searchTerm: term,
     sortBy: sort,
     sortOrder: sort === "SortName" ? "Ascending" : "Descending",
@@ -242,7 +207,9 @@ function Browse({ route, id }) {
       tell?.("Could not pick a random title.");
     }
   }
-  const showFacets = ["movies", "tv", "library", "search"].includes(route);
+  const includeEpisodeResults = route === "search" && kind === "" && !!term;
+  const episodeQuery = includeEpisodeResults ? { ...query, includeItemTypes: "Episode" } : null;
+  const showFacets = !recentlyOpenedOnly && ["movies", "tv", "library", "search"].includes(route);
   const alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZ".split("");
   if (route === "history")
     Object.assign(query, {
@@ -277,7 +244,7 @@ function Browse({ route, id }) {
               aria-expanded={showDropdown}
               placeholder={
                 route === "search" && !isMobile
-                  ? "Search movies, shows, collections and episodes..."
+                  ? "Search movies, shows and collections..."
                   : "Search titles"
               }
               autoComplete="off"
@@ -345,8 +312,8 @@ function Browse({ route, id }) {
             </div>
           )}
         </div>
-        {route !== "history" && <SortPicker value={sort} onChange={order} />}
-        {route === "search" && (
+        {route !== "history" && !recentlyOpenedOnly && <SortPicker value={sort} onChange={order} />}
+        {route === "search" && !recentlyOpenedOnly && (
           <Tooltip
             className="shuffle-btn"
             title="Filters"
@@ -497,20 +464,18 @@ function Browse({ route, id }) {
           ))}
         </div>
       )}
-      {route === "search" &&
-      !term &&
-      !(genre || studio || year || watched || rating || letter || kind) ? (
-        recentlyOpened.length > 0 ? (
-          <section className="recently-opened" aria-label="Recently opened">
-            <h2>Recently opened</h2>
-            <div className="grid">
-              {recentlyOpened.map((item) => (
-                <Card key={item.Id} item={item} caption="search" />
-              ))}
-            </div>
-          </section>
+      {recentlyOpenedOnly ? (
+        filteredOpened.length > 0 ? (
+          <div className="grid">
+            {filteredOpened.map((item, index) => (
+              <Card key={item.Id} item={item} caption="search"
+                onSelect={rememberOpened} following={filteredOpened.slice(index)} />
+            ))}
+          </div>
         ) : (
-          <p className="search-hint">Search across your libraries.</p>
+          <p className="search-hint">
+            {term ? "No recently opened titles match your search." : "No recently opened titles yet."}
+          </p>
         )
       ) : (
         <div
@@ -523,7 +488,19 @@ function Browse({ route, id }) {
             query={query}
             route={route}
             onSelect={route === "search" ? rememberOpened : undefined}
+            heading={includeEpisodeResults ? "Movies and shows" : undefined}
+            emptyText={includeEpisodeResults ? "No matching movies or shows." : undefined}
           />
+          {episodeQuery && (
+            <Grid
+              key={"episodes:" + JSON.stringify(episodeQuery)}
+              query={episodeQuery}
+              route="search"
+              onSelect={rememberOpened}
+              heading="Episodes"
+              optional
+            />
+          )}
         </div>
       )}
     </div>

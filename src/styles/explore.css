@@ -34,6 +34,100 @@
   gap: 0.65rem;
   padding: 0.9rem 1.1rem 1rem;
 }
+.list-destinations {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+  max-height: min(45dvh, 19rem);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.list-dialog .list-destinations button,
+.list-dialog .list-destination-create {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 0.7rem;
+  width: 100%;
+  min-height: 42px;
+  padding: 0.55rem 0.7rem;
+  margin: 0;
+  border: 1px solid transparent;
+  border-radius: 0.5rem;
+  background: transparent;
+  color: inherit;
+  font-size: 0.9rem;
+  text-align: left;
+}
+.list-destinations button span,
+.list-destination-create span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.list-destinations button svg,
+.list-destination-create svg {
+  width: 1.1rem;
+  height: 1.1rem;
+  flex: 0 0 1.1rem;
+}
+.list-destination-name {
+  flex: 1;
+}
+.list-membership-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  flex: 0 0 auto;
+  font-size: 0.72rem;
+  color: #a9a4b8;
+  white-space: nowrap;
+}
+.list-membership-status.added {
+  color: #8ed9a9;
+}
+.list-membership-status.partial {
+  color: #cfbfff;
+}
+.list-dialog .list-destinations .list-destination-added:disabled {
+  opacity: 1;
+  cursor: default;
+}
+.list-dialog .list-membership-status svg {
+  width: 0.9rem;
+  height: 0.9rem;
+  flex-basis: 0.9rem;
+}
+.list-dialog .list-membership-retry {
+  align-self: flex-end;
+  border: 0;
+  background: transparent;
+  color: #cfbfff;
+  font-size: 0.78rem;
+  padding: 0.25rem 0.6rem;
+}
+.list-dialog .list-destination-create {
+  color: #cfbfff;
+  background: #a78bfa0d;
+  border-color: #a78bfa30;
+}
+.list-dialog .list-destinations button:hover:not(:disabled),
+.list-dialog .list-destination-create:hover:not(:disabled),
+.list-dialog .list-destinations button:focus-visible,
+.list-dialog .list-destination-create:focus-visible {
+  background: #a78bfa1c;
+  border-color: #a78bfa45;
+}
+.list-create-form {
+  display: flex;
+  flex-direction: column;
+  gap: 0.65rem;
+}
+.list-dialog-error {
+  margin: 0;
+  color: #fca5a5;
+  font-size: 0.85rem;
+  overflow-wrap: anywhere;
+}
 .list-dialog-field {
   display: flex;
   flex-direction: column;
@@ -46,8 +140,6 @@
   color: #a9a4b8;
   letter-spacing: 0.03em;
 }
-.list-dialog-field .veil-dropdown,
-.list-dialog-field .veil-dropdown-trigger,
 .list-dialog-field input {
   width: 100%;
   min-height: 38px;
@@ -180,4 +272,170 @@
   .browse-filters > * {
     flex: none;
   }
+}
+.language-preferences {
+  margin-top: 1.5rem;
+}
+.language-preferences > p, .language-order small {
+  color: var(--soft);
+  font-size: .88rem;
+  line-height: 1.5;
+}
+.language-order {
+  margin: 1.2rem 0;
+}
+.language-order h3 {
+  font-size: 1rem;
+  margin: 0 0 .5rem;
+}
+.language-order .language-row {
+  gap: .35rem;
+}
+.language-order .language-row button {
+  display: inline-grid;
+  place-items: center;
+  flex-shrink: 0;
+}
+.language-order > .veil-dropdown {
+  margin-top: .6rem;
+}
+.language-order small {
+  display: block;
+  margin-top: .45rem;
+}
+.explore-preview {
+  display: flex;
+  align-items: flex-start;
+  gap: .7rem;
+  margin-bottom: 1.2rem;
+  padding: .8rem .95rem;
+  border: 1px solid #b89aff30;
+  border-radius: .75rem;
+  background: #a78bfa0c;
+  color: var(--soft);
+  font-size: .85rem;
+  line-height: 1.45;
+}
+.explore-preview > svg {
+  width: 1.15rem;
+  height: 1.15rem;
+  flex: none;
+  margin-top: .05rem;
+  color: #cbb5ff;
+}
+.explore-preview strong { color: #e8e0fb; font-weight: 600; }
+.explore-preview p { margin: .2rem 0 0; }
+
+.playlist-sortable {
+  width: min(100%, 48rem);
+  margin-top: .85rem;
+}
+.playlist-sortable .sortable-list { gap: .4rem; }
+.playlist-sortable .sortable-row {
+  padding: .35rem .45rem;
+  gap: .65rem;
+  min-height: 0;
+  border-radius: .65rem;
+}
+.playlist-sortable .sortable-rank {
+  min-width: 2ch;
+  text-align: right;
+}
+.playlist-entry-label {
+  display: flex;
+  align-items: center;
+  gap: .7rem;
+  min-width: 0;
+}
+.playlist-entry-thumb {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 6.1rem;
+  aspect-ratio: 16/9;
+  flex: none;
+  overflow: hidden;
+  border-radius: .38rem;
+  color: var(--soft);
+  background: #100e1b;
+}
+.playlist-entry-thumb img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.playlist-entry-text {
+  display: grid;
+  gap: .18rem;
+  min-width: 0;
+}
+.playlist-entry-text strong {
+  font-weight: 600;
+  line-height: 1.25;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.playlist-entry-text small {
+  color: var(--soft);
+  font-size: .73rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.playlist-episode-meta {
+  display: flex;
+  align-items: baseline;
+  gap: .3rem;
+  min-width: 0;
+}
+.playlist-series-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.playlist-episode-number { flex: none; }
+.playlist-series-name + .playlist-episode-number::before { content: "· "; }
+.playlist-episode-number-compact { display: none; }
+.playlist-entry-label:hover strong { color: #cfbfff; }
+.playlist-page .page-header-text { min-width: 0; overflow-wrap: anywhere; }
+.playlist-header-actions { margin-left: auto; align-self: center; flex: none; }
+.playlist-header-more { width: 40px; height: 40px; min-height: 40px; padding: 0; border-radius: .65rem; }
+@media (max-width: 700px), (pointer: coarse) and (max-width: 960px) {
+  .playlist-page .playlist-toolbar {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 40px;
+    gap: .4rem;
+    margin: .6rem 0;
+  }
+  .playlist-page .playlist-toolbar > button {
+    min-width: 0;
+    min-height: 40px;
+    padding: .35rem .45rem;
+    font-size: .82rem;
+    white-space: nowrap;
+    justify-content: center;
+  }
+  .playlist-toolbar .playlist-rename span { display: none; }
+  .playlist-toolbar .playlist-rename { width: 40px; }
+  .playlist-sortable { width: 100%; margin-top: .6rem; }
+  .playlist-sortable .sortable-row { gap: .3rem; padding: .3rem .2rem; min-height: 4.65rem; }
+  .playlist-sortable .sortable-rank { display: none; }
+  .playlist-sortable .sortable-grip,
+  .playlist-sortable .sortable-remove { width: 36px; height: 40px; }
+  .playlist-entry-label { gap: .45rem; }
+  .playlist-entry-thumb { width: clamp(3.3rem, 20vw, 5rem); }
+  .playlist-entry-text strong {
+    font-size: .83rem;
+    white-space: normal;
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+  }
+  .playlist-entry-text small { font-size: .68rem; line-height: 1.25; }
+  .playlist-episode-meta { display: grid; gap: .1rem; }
+  .playlist-episode-number { display: none; }
+  .playlist-episode-number-compact { display: block; }
 }

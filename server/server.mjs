@@ -1,10 +1,21 @@
 import { veilAdmin } from "./veil-admin.mjs";
+import { detectLibraryTitles } from "./libraryArtwork.mjs";
+import { offlineVideo } from "./offlineVideo.mjs";
 import { spawn } from "node:child_process";
 import http from "node:http";
 import { randomUUID } from "node:crypto";
 import { loadStaticFiles } from "./staticFiles.mjs";
 import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
+import { loadEnvFile } from "node:process";
+
+// Load backend-only configuration from the project root, regardless of how
+// VEIL is launched. Existing environment variables take precedence.
+try {
+  loadEnvFile(new URL("../.env", import.meta.url));
+} catch (error) {
+  if (error.code !== "ENOENT") throw error;
+}
 
 const port = Number(process.env.PORT || 4317),
   bindHost = process.env.HOST || "127.0.0.1",
@@ -79,13 +90,15 @@ async function serve(req, res) {
   res.setHeader("Cross-Origin-Resource-Policy", "same-origin");
   res.setHeader(
     "Content-Security-Policy",
-    "default-src 'self'; img-src 'self' data:; media-src 'self' blob:; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'",
+    "default-src 'self'; img-src 'self' data: blob:; media-src 'self' blob:; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'",
   );
   const method = req.method;
   const reqHost = req.headers.host;
+  const hostAllowed =
+    reqHost &&
+    (allowedHosts.has(reqHost) || /^[a-z0-9.-]+\.ts\.net(?::\d+)?$/i.test(reqHost));
   if (
-    !reqHost ||
-    !allowedHosts.has(reqHost) ||
+    !hostAllowed ||
     (req.headers.origin &&
       req.headers.origin !== "http://" + reqHost &&
       req.headers.origin !== "https://" + reqHost) ||
@@ -230,6 +243,16 @@ async function serve(req, res) {
   }
   if (!url.pathname.startsWith("/jf/")) return json(res, 404, {});
   const path = url.pathname.slice(3);
+  const offlineMatch = path.match(/^\/veil\/offline-video\/([a-f0-9-]{32,36})$/i);
+  if (offlineMatch && method === "GET")
+    return offlineVideo(req, res, { server: s.server, authorization: auth(s), userId: s.userId, device: s.device }, offlineMatch[1], url.searchParams, abort.signal);
+  if (path === "/veil/library-artwork" && method === "GET") {
+    try {
+      return json(res, 200, await detectLibraryTitles(s, auth(s), options.signal));
+    } catch {
+      return json(res, 502, { error: "Library artwork analysis unavailable." });
+    }
+  }
   if (url.pathname.startsWith("/jf/veil/"))
     return veilAdmin(req, res, { server: s.server, authorization: auth(s) });
 
@@ -245,7 +268,7 @@ async function serve(req, res) {
       (["POST", "DELETE"].includes(method) &&
         /^\/User(Favorite|Played)Items\/[\w-]+$/.test(path)) ||
       (method === "POST" &&
-        /^\/(Items\/[\w-]+\/PlaybackInfo|Sessions\/Playing(\/(Progress|Stopped))?|DisplayPreferences\/usersettings|Users\/Configuration)$/.test(
+        /^\/(Items\/[\w-]+\/PlaybackInfo|UserItems\/[\w-]+\/UserData|Sessions\/Playing(\/(Progress|Stopped))?|DisplayPreferences\/usersettings|Users\/Configuration)$/.test(
           path,
         )) ||
       (method === "DELETE" && path === "/Videos/ActiveEncodings");
@@ -283,6 +306,14 @@ async function serve(req, res) {
   if (req.headers.range) headers.Range = req.headers.range;
   if (method === "POST") {
     let data = await body(req);
+    if (/^\/UserItems\/[\w-]+\/UserData$/.test(path)) {
+      let input;
+      try { input = JSON.parse(data); } catch { return json(res, 400, {}); }
+      if (!input || input.PlaybackPositionTicks !== 0 || Object.keys(input).length !== 1)
+        return json(res, 400, { error: "Only clearing the resume position is supported." });
+      url.search = "?" + new URLSearchParams({ userId: s.userId });
+      data = JSON.stringify({ PlaybackPositionTicks: 0 });
+    }
     if (path === "/Playlists") {
       let input;
       try {

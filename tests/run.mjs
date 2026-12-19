@@ -90,7 +90,15 @@ const series = {
     SeriesName: "Series one",
   },
   box = { ...series, Type: "BoxSet", Name: "Trilogy", Id: "box" };
-const all = [...items, series, ep, box];
+const ep2 = { ...ep, Id: "ep2", Name: "Second", IndexNumber: 2 };
+for (const [episode, offset] of [[ep, 0], [ep2, 10]]) {
+  episode.MediaSources = [{ Id: "src", MediaStreams: [
+    { Type: "Audio", Index: offset + 1, DisplayTitle: "English OPUS [ADV]", IsDefault: true },
+    { Type: "Audio", Index: offset + 2, DisplayTitle: "Japanese OPUS" },
+    { Type: "Subtitle", Index: offset + 3, DisplayTitle: "English Full", Codec: "srt" },
+  ] }];
+}
+const all = [...items, series, ep, ep2, box];
 let admin = false,
   entries = [],
   serial = 0,
@@ -262,7 +270,7 @@ const fixture = createServer(async (req, res) => {
   if (path.endsWith("/Similar")) return list(items.slice(1));
   if (path.includes("/RemoteSearch/Subtitles/")) return send([]);
   if (path.endsWith("/Seasons")) return list([{ Id: "s1", Name: "Season 1" }]);
-  if (path.startsWith("/Shows/")) return list([ep]);
+  if (path.startsWith("/Shows/")) return list([ep, ep2]);
   if (path.startsWith("/UserFavoriteItems/")) {
     items[0].UserData.IsFavorite = req.method === "POST";
     return send({});
@@ -279,7 +287,7 @@ const fixture = createServer(async (req, res) => {
           SupportsDirectPlay: body.EnableDirectPlay,
           TranscodingUrl: "/base/Videos/m0/master.m3u8?api_key=testToken",
           DefaultAudioStreamIndex: 1,
-          MediaStreams: [
+          MediaStreams: all.find(i => i.Type === "Episode" && path === "/Items/" + i.Id + "/PlaybackInfo")?.MediaSources[0].MediaStreams || [
             { Type: "Audio", Index: 1, DisplayTitle: "English" },
             { Type: "Audio", Index: 2, DisplayTitle: "French" },
             {
@@ -456,7 +464,7 @@ try {
   for (const width of [320, 390, 700]) {
     await page.setViewportSize({ width, height: 820 });
     await page.waitForFunction(() => document.documentElement.scrollWidth <= innerWidth);
-    assert(await page.locator(".detail-actions button:visible, .playback-prefs [role="combobox"]:visible").evaluateAll(nodes => nodes.every(n => {const r=n.getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth + 1 && r.width > 0})));
+    assert(await page.locator('.detail-actions button:visible, .playback-prefs [role="combobox"]:visible').evaluateAll(nodes => nodes.every(n => {const r=n.getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth + 1 && r.width > 0})));
     assert.equal(await page.locator(".summary-logo").isVisible(), false);
     await snapshot("details-" + width);
   }
@@ -493,6 +501,58 @@ try {
   await see(".summary");
   await link("settings");
   await click("input[type=checkbox]");
+  // Global language list and a show override that resolves different stream indices.
+  await page.locator('[aria-label="Reorder Japanese audio"]').focus();
+  await page.keyboard.press("Enter");
+  await page.keyboard.press("ArrowUp");
+  await page.keyboard.press("Enter");
+  await page.waitForFunction(() => document.querySelector(".language-order .sortable-row")?.textContent.includes("Japanese"));
+  await page.goto("http://127.0.0.1:4418/#item/ep");
+  await btn("Playback settings");
+  await click('[aria-label="Audio track"]');
+  await page.getByRole("option", {name:"English OPUS [ADV]",exact:true}).click();
+  await click('[aria-label="Subtitle track"]');
+  await page.getByRole("option", {name:"Off",exact:true}).click();
+  await page.waitForFunction(() => {
+    const p = JSON.parse(localStorage[localStorage.server + ":alice"]);
+    return p.trackPreferences?.["series:show"]?.sub?.off === true;
+  });
+  assert.equal(JSON.parse(storedPrefs.veil_prefs).trackPreferences["series:show"].audio.language, "en");
+  await page.goto("http://127.0.0.1:4418/#item/ep2");
+  await btn("Playback settings");
+  assert.match(await page.locator('[aria-label="Audio track"]').innerText(), /English OPUS/);
+  assert.match(await page.locator('[aria-label="Subtitle track"]').innerText(), /Off/);
+  await page.keyboard.press("Escape");
+  const beforePlay = calls.length;
+  await click(".play");
+  await page.waitForFunction(() => document.querySelector("video")?.readyState >= 2);
+  const requests = calls.slice(beforePlay);
+  assert(!requests.some(c => c.path === "/Items/ep2" && c.method === "GET"));
+  const startRequest = requests.find(c => c.path === "/Items/ep2/PlaybackInfo");
+  assert.equal(startRequest.body.AudioStreamIndex, 11);
+  assert.equal(startRequest.body.SubtitleStreamIndex, -1);
+  await btn("Audio");
+  await click('.tracks [data-value="12"]');
+  await page.waitForFunction(() => JSON.parse(localStorage[localStorage.server + ":alice"]).trackPreferences["series:show"].audio.language === "ja");
+  await page.waitForFunction(() => document.querySelector("video")?.readyState >= 2);
+  assert(calls.slice(beforePlay).some(c => c.path === "/Items/ep2/PlaybackInfo" && c.body.AudioStreamIndex === 12));
+  await btn("Audio");
+  await click('.tracks [data-value="11"]');
+  await page.waitForFunction(() => JSON.parse(localStorage[localStorage.server + ":alice"]).trackPreferences["series:show"].audio.language === "en");
+  await page.waitForFunction(() => document.querySelector("video")?.readyState >= 2);
+
+  await btn("Close player");
+  await page.locator("video").waitFor({state:"detached"});
+  await btn("Playback settings");
+  await page.getByRole("button", {name:"Use global language preferences"}).click();
+  assert.match(await page.locator('[aria-label="Audio track"]').innerText(), /Japanese/);
+  await page.keyboard.press("Escape");
+  await link("settings");
+  await page.locator('[aria-label="Reorder English audio"]').focus();
+  await page.keyboard.press("Enter");
+  await page.keyboard.press("ArrowUp");
+  await page.keyboard.press("Enter");
+  console.log("Ordered language settings, show-wide override, different episode indexes, precomputed playback and reset OK");
   await link("search");
   await click(".sort-trigger");
   await page.keyboard.press("ArrowDown");
@@ -666,7 +726,10 @@ try {
       r.url().includes("/DisplayPreferences/") &&
       r.request().method() === "POST",
   );
-  await click('[aria-label="Move Recently Added up"]');
+  await page.locator('[aria-label="Reorder Recently Added"]').focus();
+  await page.keyboard.press("Enter");
+  await page.keyboard.press("ArrowUp");
+  await page.keyboard.press("Enter");
   await preferenceResponse;
   assert.equal(JSON.parse(storedPrefs.veil_prefs).homeOrder[0], "recent");
   await link("search");

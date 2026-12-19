@@ -2,9 +2,12 @@ import { Explore, Playlist } from "../pages/Explore.jsx";
 import AmbientBackground from "../components/AmbientBackground.jsx";
 import MobileNavigation from "../components/MobileNavigation.jsx";
 import Player from "../components/Player.jsx";
+import { prepareTracks } from "../player/languagePrefs.mjs";
+import { loadStreamPrefs } from "../player/streamPrefs.js";
 import { useEffect, useState, useRef } from "react";
 
-import { api, title } from "../services/api.js";
+import { api } from "../services/api.js";
+import { useDownloads } from "../pages/Downloads.jsx";
 import { SessionContext, loadStored } from "./session.js";
 import { nav } from "./navigation.js";
 import { Avatar, Sidebar } from "../components/Sidebar.jsx";
@@ -15,6 +18,7 @@ import { Details } from "../pages/Details.jsx";
 import { Preferences } from "../pages/Preferences.jsx";
 
 function Shell({ user, logout }) {
+  const offlineDownloads = useDownloads();
   const key = localStorage.server + ":" + user.Id;
   const [path, routeTo] = useState(location.hash.slice(1) || "home"),
     [playing, setPlaying] = useState(null),
@@ -24,10 +28,77 @@ function Shell({ user, logout }) {
     [prefs, save] = useState(() =>
       loadStored(key, { rotate: true, autoplay: true, subs: true, rate: 0 }),
     ),
-    [downloads, remember] = useState(() => loadStored(key + "-downloads", [])),
     [userConfig, setUserConfig] = useState(() => user.Configuration || null);
-  const trackOverrides = useRef(new Map());
+  const preparedItems = useRef(new Map());
+  const introCache = useRef(new Map());
+  async function hasIntro(item) {
+    if (!introCache.current.has(item.Id)) {
+      const fallback = (item.Chapters || []).some(c => /\b(intro|opening|op)\b/i.test(c.Name || ""));
+      const request = api("/MediaSegments/" + item.Id, { userId: user.Id }, "GET", undefined, AbortSignal.timeout(3000))
+        .then(d => fallback || (d?.Items || []).some(s => s.Type === "Intro" && s.EndTicks > s.StartTicks))
+        .catch(() => fallback);
+      introCache.current.set(item.Id, request);
+    }
+    return introCache.current.get(item.Id);
+  }
+  const prefsRef = useRef(prefs);
+  const emptyConfig = useRef({});
   const launch = useRef(0);
+  const rotation = useRef({ generation: 0, locked: false, fullscreen: false });
+
+  // Start while the play click still carries the browser's user activation.
+  function beginMobilePlayback() {
+    if (!window.matchMedia("(pointer: coarse) and (max-width: 950px)").matches)
+      return;
+    const orientation = window.screen.orientation;
+    if (!orientation?.lock || rotation.current.locked) return;
+    const state = rotation.current;
+    const generation = ++state.generation;
+    // Android Chrome may require element fullscreen even for installed PWAs.
+    const enter = document.fullscreenElement
+      ? Promise.resolve()
+      : document.documentElement.requestFullscreen?.().then(() => {
+          state.fullscreen = true;
+        });
+    if (!enter) return;
+    Promise.resolve(enter)
+      .then(async () => {
+        if (state.generation !== generation) {
+          if (
+            state.fullscreen &&
+            document.fullscreenElement === document.documentElement
+          ) {
+            state.fullscreen = false;
+            await document.exitFullscreen().catch(() => {});
+          }
+          return;
+        }
+        await orientation.lock("landscape");
+        if (state.generation !== generation) orientation.unlock();
+        else state.locked = true;
+      })
+      .catch(() => {});
+  }
+
+  function endMobilePlayback() {
+    const state = rotation.current;
+    state.generation++;
+    if (state.locked) {
+      state.locked = false;
+      try {
+        window.screen.orientation.unlock();
+      } catch {}
+    }
+    if (
+      state.fullscreen &&
+      document.fullscreenElement === document.documentElement
+    ) {
+      state.fullscreen = false;
+      document.exitFullscreen().catch(() => {});
+    }
+  }
+
+  useEffect(() => () => endMobilePlayback(), []);
   const pending = useRef(new Set());
   const writes = useRef(Promise.resolve());
   const displayPrefsRef = useRef(null);
@@ -59,16 +130,15 @@ function Shell({ user, logout }) {
         if (!raw) return;
         const parsed = JSON.parse(raw);
         if (!parsed || typeof parsed !== "object") return;
-        save((prev) => {
-          const merged = { ...prev };
-          for (const [k, v] of Object.entries(parsed)) {
-            if (!dirtyKeysRef.current.has(k)) merged[k] = v;
-          }
-          try {
-            localStorage[key] = JSON.stringify(merged);
-          } catch {}
-          return merged;
-        });
+        const merged = { ...prefsRef.current };
+        for (const [k, v] of Object.entries(parsed)) {
+          if (!dirtyKeysRef.current.has(k)) merged[k] = v;
+        }
+        prefsRef.current = merged;
+        try {
+          localStorage[key] = JSON.stringify(merged);
+        } catch {}
+        save(merged);
       })
       .catch(() => {
         // Keep localStorage preferences when server preferences are unavailable.
@@ -78,12 +148,13 @@ function Shell({ user, logout }) {
     };
   }, [user.Id, key]);
   function updatePrefs(next) {
-    save((prev) => {
-      for (const k of new Set([...Object.keys(prev), ...Object.keys(next)])) {
-        if (prev[k] !== next[k]) dirtyKeysRef.current.add(k);
-      }
-      return next;
-    });
+    const prev = prefsRef.current;
+    next = typeof next === "function" ? next(prev) : next;
+    for (const k of new Set([...Object.keys(prev), ...Object.keys(next)])) {
+      if (prev[k] !== next[k]) dirtyKeysRef.current.add(k);
+    }
+    prefsRef.current = next;
+    save(next);
     try {
       localStorage[key] = JSON.stringify(next);
     } catch {}
@@ -115,7 +186,7 @@ function Shell({ user, logout }) {
     function change() {
       history.replaceState({ veil: true }, "");
       launch.current++;
-      trackOverrides.current.clear();
+      preparedItems.current.clear();
       routeTo(location.hash.slice(1) || "home");
       setPlaying(null);
       scrollTo(0, 0);
@@ -166,47 +237,78 @@ function Shell({ user, logout }) {
       pending.current.delete(i.Id);
     }
   }
-  function download(i) {
-    const a = document.createElement("a");
-    a.href = "/jf/Items/" + i.Id + "/Download";
-    a.download = "";
-    document.body.append(a);
-    a.click();
-    a.remove();
-    const records = [
-      { Name: title(i), Id: i.Id },
-      ...downloads.filter((x) => x.Id !== i.Id),
-    ].slice(0, 100);
-    remember(records);
-    localStorage[key + "-downloads"] = JSON.stringify(records);
-    tell("Download requested");
+  function download(i, options = {}) {
+    offlineDownloads.open(i, { ...options, prefs: prefsRef.current });
+  }
+  // Details and season lists call this as soon as their full metadata arrives.
+  function preparePlayback(item, settings = prefsRef.current) {
+    if (!item?.Id || item.IsMissing || item.LocationType === "Virtual")
+      return null;
+    const version = loadStreamPrefs(user.Id, item.Id).mediaSourceId;
+    const config = userConfig || user.Configuration || emptyConfig.current;
+    const existing = preparedItems.current.get(item.Id);
+    if (!item.MediaSources?.length && existing?.item.MediaSources?.length)
+      item = existing.item;
+    if (
+      existing?.item === item &&
+      existing.settings === settings &&
+      existing.config === config &&
+      existing.version === version
+    )
+      return existing.prepared;
+    const prepared = prepareTracks(item, settings, config, version);
+    preparedItems.current.set(item.Id, {
+      item,
+      settings,
+      config,
+      version,
+      prepared,
+    });
+    return prepared;
   }
   async function play(item, restart = false, remaining = null) {
     if (!item?.Id || item.IsMissing || item.LocationType === "Virtual")
       return tell("This title is unavailable.");
+    beginMobilePlayback();
     const serial = ++launch.current;
-    let full = item;
+    const cached = preparedItems.current.get(item.Id);
+    let full = cached?.item || item;
+    // A details page already fetched the streams needed for playback.
+    const hydrated =
+      full.MediaSources?.some(
+        (s) => Array.isArray(s.MediaStreams) && s.MediaStreams.length,
+      ) ||
+      (cached && full.MediaStreams?.length);
     try {
-      const result = await api(
-        "/Items/" + item.Id,
-        {
-          userId: user.Id,
-          fields: "MediaSources,MediaStreams,Chapters,Trickplay,Overview",
-        },
-        "GET",
-        undefined,
-        AbortSignal.timeout(6000),
-      );
-      if (result?.Id === item.Id) full = { ...item, ...result };
+      if (!hydrated) {
+        const result = await api(
+          "/Items/" + item.Id,
+          {
+            userId: user.Id,
+            fields: "MediaSources,MediaStreams,Chapters,Trickplay,Overview",
+          },
+          "GET",
+          undefined,
+          AbortSignal.timeout(6000),
+        );
+        if (result?.Id === item.Id)
+          full = {
+            ...full,
+            ...result,
+            SeriesId: result.SeriesId || full.SeriesId,
+          };
+      }
     } catch (e) {
       if (launch.current === serial)
         tell("Playback details unavailable. Trying the selected item.");
     }
     if (launch.current === serial) {
-      const overrides = trackOverrides.current.get(item.Id);
-      trackOverrides.current.clear();
+      const scope = full.SeriesId || full.Id;
+      const skipIntro = prefsRef.current.introOverrides?.[scope] ?? !!prefsRef.current.autoSkipIntro;
+      const prepared = preparePlayback(full);
       setPlaying({
-        item: { ...patch(full), overrides },
+        item: { ...patch(full), prepared },
+        skipIntro,
         restart,
         remaining,
         serial,
@@ -231,6 +333,7 @@ function Shell({ user, logout }) {
     play(list[0], true, list.slice(1));
   }
   function close() {
+    endMobilePlayback();
     launch.current++;
     setPlaying(null);
     merge({});
@@ -242,14 +345,16 @@ function Shell({ user, logout }) {
         user,
         play,
         playList,
-        trackOverrides,
+        preparePlayback,
+        hasIntro,
         change,
         patch,
         prefs,
         update: updatePrefs,
         download,
-        downloads,
+        downloads: offlineDownloads.records,
         tell,
+        refreshMedia: () => bump(n => n + 1),
         userConfig,
         setUserConfig,
       }}
@@ -303,7 +408,9 @@ function Shell({ user, logout }) {
           user={user}
           userConfig={userConfig}
           prefs={prefs}
+          skipIntro={playing.skipIntro}
           updatePrefs={updatePrefs}
+          preparePlayback={preparePlayback}
           close={close}
           next={(item) => {
             if (launch.current === playing.serial)

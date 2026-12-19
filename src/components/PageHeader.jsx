@@ -5,7 +5,7 @@ const CATEGORIES = {
   movies: "DISCOVER",
   tv: "DISCOVER",
   collections: "LIBRARY",
-  sources: "LIBRARY",
+  sources: "YOUR MEDIA",
   library: "LIBRARY",
   watchlist: "YOUR SPACE",
   downloads: "YOUR SPACE",
@@ -21,7 +21,7 @@ export function pageCategory(route) {
   return CATEGORIES[route] || "LIBRARY";
 }
 
-export default function PageHeader({ category, title }) {
+export default function PageHeader({ category, title, actions }) {
   return (
     <header className="page-header">
       <span className="page-header-accent" aria-hidden="true" />
@@ -29,6 +29,7 @@ export default function PageHeader({ category, title }) {
         {category && <span className="page-header-category">{category}</span>}
         <h1>{title}</h1>
       </div>
+      {actions}
     </header>
   );
 }

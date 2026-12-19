@@ -16,6 +16,7 @@ export function Dropdown({
   value,
   defaultValue,
   onChange,
+  notifyOnReselect = false,
   disabled,
   name,
   "aria-label": accessibleLabel,
@@ -56,7 +57,7 @@ export function Dropdown({
   function pick(option) {
     if (option.disabled) return;
     if (value === undefined) setLocal(option.value);
-    if (option.value !== selected) {
+    if (option.value !== selected || notifyOnReselect) {
       const target = { value: option.value, name };
       onChange?.({ target, currentTarget: target });
     }
@@ -72,7 +73,8 @@ export function Dropdown({
         gap = 8;
       if (variant === "row") {
         const container =
-          trigger.current.closest(".detail-popup")?.getBoundingClientRect() || r;
+          trigger.current.closest(".detail-popup")?.getBoundingClientRect() ||
+          r;
         const rightSpace = innerWidth - container.right - edge - gap;
         const leftSpace = container.left - edge - gap;
         const sideSpace = Math.max(rightSpace, leftSpace);
@@ -117,9 +119,8 @@ export function Dropdown({
       panel.style.left =
         Math.max(edge, Math.min(r.left, innerWidth - width - edge)) + "px";
       panel.style.top =
-        (down
-          ? r.bottom + 6
-          : Math.max(edge, r.top - 6 - panel.offsetHeight)) + "px";
+        (down ? r.bottom + 6 : Math.max(edge, r.top - 6 - panel.offsetHeight)) +
+        "px";
     }
     place();
     const rows = [

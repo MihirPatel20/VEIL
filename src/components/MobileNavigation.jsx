@@ -12,13 +12,14 @@ export default function MobileNavigation({
 }) {
   const [open, setOpen] = useState(false);
   const drawer = useRef(null);
-  const primary = routes.slice(0, 4);
+  const primary = ["home", "search", "watchlist", "sources"]
+    .map(id => routes.find(([key]) => key === id))
+    .filter(Boolean);
   const secondary = routes.filter(([id]) =>
-    ["explore", "collections", "watchlist", "downloads", "sources"].includes(
-      id,
-    ),
+    ["movies", "tv", "explore", "downloads"].includes(id),
   );
-  const inDrawer = !primary.some(([key]) => key === route) && route !== "item";
+  const activeRoute = ["library", "collections", "playlist"].includes(route) ? "sources" : route;
+  const inDrawer = !primary.some(([key]) => key === activeRoute) && route !== "item";
   const close = () => setOpen(false);
 
   useEffect(() => setOpen(false), [route]);
@@ -44,7 +45,7 @@ export default function MobileNavigation({
       key={key}
       href={"#" + key}
       onClick={close}
-      aria-current={route === key ? "page" : undefined}
+      aria-current={activeRoute === key ? "page" : undefined}
     >
       <Icon aria-hidden="true" />
       {label}

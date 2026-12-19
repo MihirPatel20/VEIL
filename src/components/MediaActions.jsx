@@ -1,6 +1,6 @@
+import { Bookmark, BookmarkX, Eye, EyeOff, Play } from "lucide-react";
 import { Tooltip } from "./Tooltip.jsx";
 import { Artwork } from "./Artwork.jsx";
-import { Play, Plus, Check } from "lucide-react";
 import { art, position, clock, T } from "../services/api.js";
 import { useSession } from "../app/session.js";
 
@@ -40,7 +40,15 @@ function Meta({ item: i }) {
     </div>
   );
 }
-function Favorite({ item, icon: Icon = Plus }) {
+function WatchedActionIcon({ item, ...props }) {
+  const Icon = item.UserData?.Played ? EyeOff : Eye;
+  return <Icon aria-hidden="true" {...props} />;
+}
+function WatchlistActionIcon({ item, ...props }) {
+  const Icon = item.UserData?.IsFavorite ? BookmarkX : Bookmark;
+  return <Icon aria-hidden="true" {...props} />;
+}
+function Favorite({ item }) {
   const { change } = useSession(),
     saved = item.UserData?.IsFavorite;
   return (
@@ -50,7 +58,7 @@ function Favorite({ item, icon: Icon = Plus }) {
       aria-pressed={Boolean(saved)}
       onClick={() => change(item, "Favorite")}
     >
-      {saved && Icon === Plus ? <Check /> : <Icon fill={saved ? "currentColor" : "none"} />}
+      <WatchlistActionIcon item={item} />
     </Tooltip>
   );
 }
@@ -66,4 +74,4 @@ function PlayButton({ item, hero = false, compact = false }) {
   );
 }
 
-export { Backdrop, Meta, Favorite, PlayButton };
+export { Backdrop, Meta, Favorite, PlayButton, WatchedActionIcon, WatchlistActionIcon };

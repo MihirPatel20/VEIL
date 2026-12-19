@@ -608,3 +608,9 @@ body:has(.detail-popup[open]) {
     font-size: 1.12rem;
   }
 }
+.track-scope-note {
+  display: block;
+  margin: .6rem .5rem .2rem;
+  font-size: .78rem;
+  color: var(--soft);
+}

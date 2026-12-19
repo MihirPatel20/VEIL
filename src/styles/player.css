@@ -344,29 +344,20 @@ input[type="range"] {
   right: 3vw;
   z-index: 4;
   display: inline-flex;
-  align-items: center;
-  gap: 0.45rem;
-  padding: 0.32rem 0.68rem;
-  border-radius: 0.45rem;
-  background: rgba(10, 11, 18, 0.72);
-  border: 1px solid rgba(255, 255, 255, 0.16);
-  backdrop-filter: blur(8px);
-  color: #f4f2fc;
+  align-items: baseline;
+  gap: 0.65rem;
+  color: white;
   font-size: 0.76rem;
-  font-weight: 600;
   font-variant-numeric: tabular-nums;
+  text-shadow: 0 1px 4px #000b;
   pointer-events: none;
   transition: opacity 0.25s;
 }
-.player-data-badge svg {
-  width: 0.85rem;
-  height: 0.85rem;
-  color: #c4b5fd;
+.player-data-badge strong {
+  font-weight: 700;
 }
-.player-data-badge small {
-  color: #b9b5c9;
-  font-weight: 500;
-  font-size: 0.72rem;
+.player-data-badge span {
+  font-weight: 300;
 }
 .bar button[aria-pressed="true"] {
   background: #ffffff26;

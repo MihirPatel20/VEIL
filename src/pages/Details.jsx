@@ -1,7 +1,10 @@
+import { recordRecentlyOpened } from "../services/recentlyOpened.js";
+import { SkipForward } from "lucide-react";
 import { Tooltip } from "../components/Tooltip.jsx";
 import { Dropdown } from "../components/Dropdown.jsx";
 import { createPortal } from "react-dom";
 import { ItemMetadataDialog } from "../components/AccountMenu.jsx";
+import { PlaylistPosterAction } from "../components/PlaylistPosterAction.jsx";
 import {
   SaveToList,
   QueueButtons,
@@ -16,28 +19,28 @@ import {
   Download,
   Play,
   ArrowLeft,
-  Check,
   Film,
   EllipsisVertical,
   SlidersHorizontal,
   Video,
-  Copy,
+  Link2,
   Info,
   Share2,
   Shield,
   ExternalLink,
-  Pencil,
+  SquarePen,
+  RefreshCw,
   RotateCcw,
   Star,
   AudioLines,
   Captions,
   Signal,
-  Heart,
   ChevronLeft,
   ChevronRight,
 } from "lucide-react";
 import {
   api,
+  requestJson,
   art,
   fields,
   title,
@@ -46,15 +49,18 @@ import {
   T,
 } from "../services/api.js";
 import { BITRATES_MBPS } from "../player/bitrates.js";
+import { loadStreamPrefs, saveStreamPrefs } from "../player/streamPrefs.js";
 import {
-  loadStreamPrefs,
-  saveStreamPrefs,
-  matchLanguageStream,
-} from "../player/streamPrefs.js";
+  trackLanguageLabel,
+  sortTrackOptions,
+  changeTrackPreference,
+  prepareTracks,
+  trackOverride,
+} from "../player/languagePrefs.mjs";
 import { useSession } from "../app/session.js";
 import { go, itemPath } from "../app/navigation.js";
 import { useData } from "../hooks/useData.jsx";
-import { Backdrop, Favorite, PlayButton } from "../components/MediaActions.jsx";
+import { Backdrop, Favorite, PlayButton, WatchedActionIcon } from "../components/MediaActions.jsx";
 import { Rail, Grid } from "../components/MediaList.jsx";
 
 function formatOverview(text) {
@@ -108,7 +114,7 @@ function Overview({ text }) {
 }
 
 function Episodes({ series, onEpisodes }) {
-  const { user, play } = useSession(),
+  const { user, play, preparePlayback, prefs, userConfig } = useSession(),
     [season, set] = useState(""),
     [expanded, setExpanded] = useState(false);
   const q = { userId: user.Id };
@@ -123,7 +129,7 @@ function Episodes({ series, onEpisodes }) {
         ? api("/Shows/" + series.Id + "/Episodes", {
             ...q,
             seasonId: selected,
-            fields,
+            fields: fields + ",MediaSources,Chapters,Trickplay",
           })
         : null,
     [selected],
@@ -132,8 +138,16 @@ function Episodes({ series, onEpisodes }) {
     setExpanded(false);
   }, [selected]);
   useEffect(() => {
-    onEpisodes?.(eps?.Items || []);
-  }, [eps, onEpisodes]);
+    const items = (eps?.Items || []).map((i) => ({
+      ...i,
+      SeriesId: i.SeriesId || series.Id,
+    }));
+    onEpisodes?.(items);
+  }, [eps, onEpisodes, series.Id]);
+  useEffect(() => {
+    for (const item of eps?.Items || [])
+      preparePlayback({ ...item, SeriesId: item.SeriesId || series.Id });
+  }, [eps, prefs, userConfig, series.Id]);
   if (!seasons) return wait;
   if (!seasons.Items.length) return <p>No seasons available.</p>;
   const list = eps?.Items || [];
@@ -160,7 +174,9 @@ function Episodes({ series, onEpisodes }) {
               <Tooltip
                 disabled={i.IsMissing || i.LocationType === "Virtual"}
                 title={"Play " + i.Name}
-                onClick={() => play(i)}
+                onClick={() =>
+                  play({ ...i, SeriesId: i.SeriesId || series.Id })
+                }
               >
                 <Artwork
                   src={"/jf/Items/" + i.Id + "/Images/Primary?maxWidth=420"}
@@ -187,9 +203,7 @@ function Episodes({ series, onEpisodes }) {
           aria-expanded={expanded}
           onClick={() => setExpanded((v) => !v)}
         >
-          {expanded
-            ? "Show less"
-            : "Show more episodes (" + remaining + ")"}
+          {expanded ? "Show less" : "Show more episodes (" + remaining + ")"}
         </button>
       )}
     </section>
@@ -197,70 +211,27 @@ function Episodes({ series, onEpisodes }) {
 }
 function PlaybackPrefs({ target, user, userConfig, prefs, update, children }) {
   const sources = target?.MediaSources || [];
-  const { trackOverrides } = useSession();
-  const [picked, setPicked] = useState(() => {
-    const value = loadStreamPrefs(user.Id, target.Id);
-    if (userConfig?.RememberSubtitleSelections === false) delete value.sub;
-    if (userConfig?.RememberAudioSelections === false) delete value.audio;
-    return value;
-  });
-
-  const activeSource =
-    (picked.mediaSourceId &&
-      sources.find((s) => s.Id === picked.mediaSourceId)) ||
-    sources[0];
-  const streams = activeSource?.MediaStreams || target?.MediaStreams || [];
-  const audios = streams.filter((s) => s.Type === "Audio");
-  const subs = streams.filter((s) => s.Type === "Subtitle");
+  const { preparePlayback } = useSession();
+  const [version, setVersion] = useState(
+    () => loadStreamPrefs(user.Id, target.Id).mediaSourceId,
+  );
   const cfg = userConfig || user.Configuration || {};
-  const prefAudio = matchLanguageStream(audios, cfg.AudioLanguagePreference);
-  const prefSub =
-    cfg.SubtitleMode !== "None"
-      ? matchLanguageStream(subs, cfg.SubtitleLanguagePreference)
-      : null;
-
-  const audioVal =
-    picked.audio !== undefined && audios.some((t) => t.Index === picked.audio)
-      ? picked.audio
-      : ((cfg.PlayDefaultAudioTrack
-          ? audios.find((t) => t.IsDefault)?.Index
-          : prefAudio?.Index) ??
-        audios.find((t) => t.IsDefault)?.Index ??
-        audios[0]?.Index ??
-        "");
-  const subVal =
-    picked.sub !== undefined &&
-    (picked.sub === -1 || subs.some((t) => t.Index === picked.sub))
-      ? picked.sub
-      : cfg.SubtitleMode === "None"
-        ? -1
-        : cfg.SubtitleMode === "OnlyForced" && prefs.subs
-          ? (subs.find((t) => t.IsForced)?.Index ?? -1)
-          : prefs.subs
-            ? (prefSub?.Index ?? subs.find((t) => t.IsDefault)?.Index ?? -1)
-            : -1;
-
+  const prepared = prepareTracks(target, prefs, cfg, version);
+  const activeSource = sources.find((s) => s.Id === prepared.mediaSourceId);
+  const { audios, subs, audio: audioVal, sub: subVal } = prepared;
+  const override = trackOverride(prefs, target);
   function chooseTrack(key, raw) {
     if (key === "mediaSourceId") {
-      const next = { mediaSourceId: raw, audio: undefined, sub: undefined };
-      setPicked(next);
-      trackOverrides.current.delete(target.Id);
-      saveStreamPrefs(user.Id, target.Id, next);
+      saveStreamPrefs(user.Id, target.Id, { mediaSourceId: raw });
+      setVersion(raw);
+      preparePlayback(target);
       return;
     }
-    const val = Number(raw);
-    const next = { ...picked, [key]: val };
-    setPicked(next);
-    trackOverrides.current.set(target.Id, {
-      ...trackOverrides.current.get(target.Id),
-      [key]: val,
-    });
-    if (
-      (key === "audio"
-        ? cfg.RememberAudioSelections
-        : cfg.RememberSubtitleSelections) !== false
-    )
-      saveStreamPrefs(user.Id, target.Id, { [key]: val });
+    const stream = (key === "audio" ? audios : subs).find(
+      (t) => t.Index === Number(raw),
+    );
+    if (key === "audio" && !stream) return;
+    update((prev) => changeTrackPreference(prev, target, key, stream));
   }
 
   return (
@@ -285,31 +256,33 @@ function PlaybackPrefs({ target, user, userConfig, prefs, update, children }) {
         <Dropdown
           variant="row"
           icon={AudioLines}
+          notifyOnReselect
           label="Audio track"
           aria-label="Audio track"
           value={audioVal}
           onChange={(e) => chooseTrack("audio", e.target.value)}
         >
-          {audios.map((t) => (
+          {sortTrackOptions(audios, prefs, cfg, "audio").map((t) => (
             <option key={t.Index} value={t.Index}>
-              {t.DisplayTitle || t.Language || "Track " + t.Index}
+              {trackLanguageLabel(t)}
             </option>
           ))}
         </Dropdown>
       )}
-      {subs.length > 0 && (
+      {(subs.length > 0 || target.SeriesId) && (
         <Dropdown
           variant="row"
           icon={Captions}
+          notifyOnReselect
           label="Subtitle track"
           aria-label="Subtitle track"
           value={subVal}
           onChange={(e) => chooseTrack("sub", e.target.value)}
         >
           <option value={-1}>Off</option>
-          {subs.map((t) => (
+          {sortTrackOptions(subs, prefs, cfg, "sub").map((t) => (
             <option key={t.Index} value={t.Index}>
-              {t.DisplayTitle || t.Language || "Track " + t.Index}
+              {trackLanguageLabel(t)}
             </option>
           ))}
         </Dropdown>
@@ -324,10 +297,26 @@ function PlaybackPrefs({ target, user, userConfig, prefs, update, children }) {
       >
         {BITRATES_MBPS.map((n) => (
           <option key={n} value={n}>
-            {n ? n + " Mbps" : "Original"}
+            {n ? n + " Mbps" : "Auto (adaptive)"}
           </option>
         ))}
       </Dropdown>
+      <small className="track-scope-note">
+        {target.SeriesId
+          ? "Track selections apply to this entire show."
+          : "Track selections apply to this title."}
+      </small>
+      {(override.audio || override.sub) && (
+        <button
+          type="button"
+          className="read-more"
+          onClick={() =>
+            update((prev) => changeTrackPreference(prev, target, "reset"))
+          }
+        >
+          Use global language preferences
+        </button>
+      )}
       {children}
     </div>
   );
@@ -593,11 +582,30 @@ function MediaInfoDialog({ item, target, source, close }) {
   );
 }
 
-function Options({ item, target, episodes }) {
+export function Options({ item, target: suppliedTarget, episodes }) {
   const { user, download, tell } = useSession();
+  const [nextEpisode] = useData(async (signal) => {
+    if (suppliedTarget || item.Type !== "Series") return null;
+    const query = { userId: user.Id, limit: 1, fields: "MediaSources,MediaStreams,Chapters" };
+    const next = await api("/Shows/NextUp", { ...query, seriesId: item.Id, enableResumable: true }, "GET", undefined, signal);
+    const episode = next?.Items?.[0] || (await api("/Shows/" + item.Id + "/Episodes", { ...query, isMissing: false }, "GET", undefined, signal))?.Items?.[0];
+    return episode && !episode.IsMissing && episode.LocationType !== "Virtual"
+      ? { ...episode, SeriesId: episode.SeriesId || item.Id } : null;
+  }, [item.Id, suppliedTarget?.Id, user.Id]);
+  const target = suppliedTarget || nextEpisode;
   const [account] = useData(() => api("/veil/account"), []);
   const [info, set] = useState(false);
   const [editing, edit] = useState(false);
+  const [detail] = useData(
+    () => info && target ? api("/Items/" + target.Id, { userId: user.Id, fields: "MediaSources,MediaStreams,Chapters" }) : null,
+    [info, target?.Id],
+  );
+  async function refreshMetadata() {
+    try {
+      await requestJson("/jf/veil/refresh-item", { method: "POST", data: { id: item.Id, account: user.Id } });
+      tell("Metadata refresh requested.");
+    } catch (e) { tell(e.message); }
+  }
   const web =
     account?.web && account.web + "#/details?id=" + encodeURIComponent(item.Id);
   async function copy(url) {
@@ -610,8 +618,8 @@ function Options({ item, target, episodes }) {
   }
   const version = target && loadStreamPrefs(user.Id, target.Id).mediaSourceId;
   const source =
-    target?.MediaSources?.find((s) => s.Id === version) ||
-    target?.MediaSources?.[0];
+    (detail || target)?.MediaSources?.find((s) => s.Id === version) ||
+    (detail || target)?.MediaSources?.[0];
   const stream =
     target &&
     new URL("/jf/Videos/" + target.Id + "/stream?static=true", location.origin);
@@ -620,10 +628,10 @@ function Options({ item, target, episodes }) {
     <>
       {episodes?.length > 0 && <QueueButtons items={episodes} />}
       <SaveToList item={item} />
-      {target && user.Policy?.EnableContentDownloading !== false && (
-        <Tooltip title="Download original" onClick={() => download(target)}>
+      {(target || item.Type === "Series" || item.Type === "Season") && user.Policy?.EnableContentDownloading !== false && (
+        <Tooltip title="Download for offline playback" onClick={() => download(["Series", "Season"].includes(item.Type) ? item : target, { season: episodes?.[0]?.ParentIndexNumber })}>
           <Download />
-          Download{item.Type === "Series" ? " episode" : ""}
+          Download{item.Type === "Series" ? " episodes" : ""}
         </Tooltip>
       )}
       {target && (
@@ -632,7 +640,7 @@ function Options({ item, target, episodes }) {
           title="Requires an active VEIL session"
           onClick={() => copy(stream.href)}
         >
-          <Copy />
+          <Link2 />
           Copy stream URL
         </Tooltip>
       )}
@@ -643,14 +651,14 @@ function Options({ item, target, episodes }) {
       {info && (
         <MediaInfoDialog
           item={item}
-          target={target}
+          target={detail || target}
           source={source}
           close={() => set(false)}
         />
       )}
       <button
         onClick={() => {
-          const url = web || location.href;
+          const url = web || new URL("#item/" + item.Id, location.href).href;
           if (navigator.share)
             navigator.share({ title: item.Name, url }).catch((e) => {
               if (e.name !== "AbortError") copy(url);
@@ -661,14 +669,15 @@ function Options({ item, target, episodes }) {
         <Share2 />
         Share
       </button>
+      {item.Type === "Playlist" && <PlaylistPosterAction playlist={item} />}
       {account?.admin && web && (
         <>
           <div className="management">
             <Shield />
             Management
           </div>
-          <button onClick={() => edit(true)}>
-            <Pencil />
+          <button aria-expanded={editing} onClick={() => edit(true)}>
+            <SquarePen />
             Edit metadata
           </button>
           {editing &&
@@ -681,6 +690,7 @@ function Options({ item, target, episodes }) {
               />,
               document.body,
             )}
+          <button onClick={refreshMetadata}><RefreshCw />Refresh metadata</button>
           <a href={web} target="_blank" rel="noopener noreferrer">
             <ExternalLink />
             Manage in Jellyfin
@@ -696,7 +706,17 @@ function Options({ item, target, episodes }) {
 }
 
 function Details({ id }) {
-  const { user, userConfig, patch, change, play, prefs, update } = useSession();
+  const {
+    user,
+    userConfig,
+    patch,
+    change,
+    play,
+    prefs,
+    update,
+    preparePlayback,
+    hasIntro,
+  } = useSession();
   const [seasonEps, setSeasonEps] = useState([]);
   const [data, wait] = useData(async () => {
     const q = { userId: user.Id },
@@ -725,14 +745,37 @@ function Details({ id }) {
           })
         ).Items[0];
     }
+    if (item.Type === "Series" && first)
+      first = { ...first, SeriesId: first.SeriesId || item.Id };
     return { item, first };
   }, [id]);
+  useEffect(() => {
+    if (data?.item?.Id) recordRecentlyOpened(user.Id, data.item);
+  }, [data, user.Id]);
+  const [intro, setIntro] = useState(null);
+  useEffect(() => {
+    let active = true;
+    setIntro(null);
+    if (data?.first && data.first.Type !== "Series") {
+      hasIntro(data.first).then(found => { if (active) setIntro(found ? data.first.Id : null); });
+    }
+    return () => { active = false; };
+  }, [data]);
   const extras = useExtras(
     data?.item.MediaType === "Video" ||
       ["Movie", "Video", "Episode", "Series"].includes(data?.item.Type)
       ? id
       : null,
   );
+  useEffect(() => {
+    if (
+      data?.first &&
+      data.first.Type !== "Series" &&
+      (data.first.MediaType === "Video" ||
+        ["Movie", "Episode", "Video"].includes(data.first.Type))
+    )
+      preparePlayback(data.first);
+  }, [data, prefs, userConfig]);
   if (!data) return wait;
   const i = patch(data.item),
     series = i.Type === "Series",
@@ -798,6 +841,22 @@ function Details({ id }) {
                 <RotateCcw />
               </Tooltip>
             )}
+            {target && intro === target.Id && (
+              <Tooltip
+                className="round"
+                aria-pressed={prefs.introOverrides?.[target.SeriesId || target.Id] ?? !!prefs.autoSkipIntro}
+                title={(prefs.introOverrides?.[target.SeriesId || target.Id] ?? !!prefs.autoSkipIntro) ? "Disable auto-skip intro" : "Enable auto-skip intro"}
+                onClick={() => {
+                  const scope = target.SeriesId || target.Id;
+                  update(prev => ({ ...prev, introOverrides: {
+                    ...prev.introOverrides,
+                    [scope]: !(prev.introOverrides?.[scope] ?? !!prev.autoSkipIntro),
+                  } }));
+                }}
+              >
+                <SkipForward />
+              </Tooltip>
+            )}
             {(video || series) && (
               <Trailer item={i} clip={extras?.trailers[0]} />
             )}
@@ -808,10 +867,10 @@ function Details({ id }) {
                 title={i.UserData?.Played ? "Mark unwatched" : "Mark watched"}
                 onClick={() => change(i, "Played")}
               >
-                <Check />
+                <WatchedActionIcon item={i} />
               </Tooltip>
             )}
-            <Favorite item={i} icon={Heart} />
+            <Favorite item={i} />
             {target && (
               <Popup label="Playback settings" icon={SlidersHorizontal}>
                 <PlaybackPrefs
@@ -1021,13 +1080,13 @@ function NextEpisodes({ episode }) {
           </button>
           <a href={"#" + itemPath(i)}>
             <h2>
-              {i.ParentIndexNumber != null ? "S" + i.ParentIndexNumber + " " : ""}
+              {i.ParentIndexNumber != null
+                ? "S" + i.ParentIndexNumber + " "
+                : ""}
               E{i.IndexNumber}. {i.Name} {i.UserData?.Played && "✓"}
             </h2>
             <p>{formatOverview(i.Overview)}</p>
-            {position(i) > 0 && (
-              <small>Resume at {clock(position(i))}</small>
-            )}
+            {position(i) > 0 && <small>Resume at {clock(position(i))}</small>}
           </a>
         </article>
       ))}
@@ -1038,9 +1097,7 @@ function NextEpisodes({ episode }) {
           aria-expanded={expanded}
           onClick={() => setExpanded((v) => !v)}
         >
-          {expanded
-            ? "Show less"
-            : "Show more episodes (" + remaining + ")"}
+          {expanded ? "Show less" : "Show more episodes (" + remaining + ")"}
         </button>
       )}
     </section>

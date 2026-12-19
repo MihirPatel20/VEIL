@@ -35,7 +35,7 @@ function Sidebar({ route, logout }) {
           <a
             href={"#" + key}
             key={key}
-            aria-current={route === key ? "page" : undefined}
+            aria-current={(route === "playlist" ? "sources" : route) === key ? "page" : undefined}
           >
             <Icon />
             {label}

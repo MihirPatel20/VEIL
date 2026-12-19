@@ -1,0 +1,48 @@
+.download-dialog { width: min(28rem, calc(100vw - 24px)); }
+.download-dialog .list-dialog-form { gap: .85rem; }
+.download-dialog .veil-dropdown, .download-dialog .veil-dropdown-trigger { width: 100%; }
+.download-dialog small { color: var(--soft); font-size: .8rem; }
+.download-primary { background: #a78bfa; color: #111019; font-weight: 650; border: 0; }
+.download-primary:hover:not(:disabled) { background: #c4b5fd; }
+.downloads-page { max-width: 66rem; }
+.download-storage { display: flex; align-items: center; gap: .85rem; margin: .7rem 0 1.4rem; padding: 1rem; border: 1px solid var(--line); background: #ffffff07; border-radius: .85rem; }
+.download-storage > svg { color: #b3a2f8; }
+.download-storage div, .download-info { display: flex; flex-direction: column; min-width: 0; gap: .20rem; }
+.download-storage small, .download-info small { color: var(--soft); font-size: .78rem; }
+.download-empty { min-height: 15rem; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; gap: .6rem; color: var(--soft); }
+.download-empty h2 { color: white; font-size: 1.15rem; }
+.download-empty svg { color: #b3a2f8; }
+.download-list { display: flex; flex-direction: column; gap: .2rem; margin-top: .8rem; }
+.download-row { display: grid; grid-template-columns: 5.1rem minmax(0, 1fr) auto; align-items: center; gap: .9rem; padding: .75rem 0; border-bottom: 1px solid var(--line); }
+.download-artwork { width: 100%; aspect-ratio: 3/4; display: grid; place-items: center; overflow: hidden; border-radius: .45rem; background: #ffffff08; color: var(--soft); }
+.download-artwork img { width: 100%; height: 100%; object-fit: cover; }
+.download-info strong { font-size: .98rem; overflow-wrap: anywhere; }
+.download-row-actions { display: flex; align-items: center; gap: .4rem; }
+.download-row-actions button { width: 2.3rem; height: 2.3rem; padding: 0; border-radius: .5rem; }
+.download-row-actions button svg { width: 1rem; height: 1rem; }
+.download-info progress { width: 100%; height: .38rem; margin-top: .35rem; accent-color: #a78bfa; }
+.download-info .download-error { color: #fca5a5; overflow-wrap: anywhere; }
+.offline-downloads { max-width: 64rem; margin: 0 auto; padding: max(1.5rem, env(safe-area-inset-top)) 1.5rem 2rem; }
+.offline-banner { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem; color: var(--soft); font-size: .86rem; margin: 1rem 0; }
+.offline-banner button { margin-left: auto; font-size: .8rem; padding: .45rem .7rem; }
+.offline-player { background: #000; color: white; padding: 0; border: 0; width: 100vw; height: 100dvh; max-width: none; max-height: none; margin: 0; display: flex; flex-direction: column; align-items: stretch; justify-content: center; overflow: hidden; }
+.offline-player:not([open]) { display: none; }
+.offline-player::backdrop { background: #000; }
+.offline-player video { flex: 1; min-height: 0; width: 100%; height: 100%; object-fit: contain; }
+.offline-player-header { position: relative; z-index: 1; display: flex; align-items: center; background: #0d0c11; padding: max(.7rem, env(safe-area-inset-top)) .85rem .7rem; gap: .75rem; }
+.offline-player-header button { border: 0; background: transparent; padding: .45rem; }
+.offline-player-header > div { min-width: 0; }
+.offline-player-header strong { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: .95rem; }
+.offline-player-header small { display: flex; align-items: center; gap: .35rem; color: var(--soft); font-size: .72rem; }
+.offline-player-error { flex: 1; display: grid; align-content: center; padding: 1.5rem; text-align: center; gap: .7rem; }
+.offline-player-error p { color: var(--soft); font-size: .85rem; }
+.offline-player > .spin { align-self: center; margin: auto; }
+@media (max-width: 600px) {
+  .download-row { grid-template-columns: 3.7rem minmax(0, 1fr) auto; gap: .6rem; }
+  .download-row-actions { gap: .25rem; }
+  .download-row-actions button { width: 2rem; height: 2rem; }
+  .download-info strong { font-size: .9rem; }
+  .download-info small { font-size: .72rem; }
+  .download-storage { padding: .8rem; }
+  .offline-downloads { padding: 1rem; }
+}

@@ -1,30 +1,38 @@
 import { createPortal } from "react-dom";
 import { Tooltip } from "../components/Tooltip.jsx";
-import { Dropdown } from "../components/Dropdown.jsx";
+import { SortableList } from "../components/SortableList.jsx";
+import { ContextMenu } from "../components/ContextMenu.jsx";
+import { PlaylistPosterAction } from "../components/PlaylistPosterAction.jsx";
+import { Artwork } from "../components/Artwork.jsx";
 import { useState, useRef, useEffect, useId } from "react";
 import {
-  ArrowUp,
-  ArrowDown,
   Minus,
   Shuffle,
   Play,
   ListPlus,
+  FolderPlus,
+  Folder,
+  ListMusic,
+  Plus,
+  Clock3,
   Clock,
   Check,
   Search,
   X,
+  Compass,
+  Pencil,
+  EllipsisVertical,
 } from "lucide-react";
-import { api, list, art, title } from "../services/api.js";
+import { api, list, art, title, params } from "../services/api.js";
+import { playlistTargetIds, readListMembership } from "../services/listMembership.js";
 import { useSession } from "../app/session.js";
-import { itemPath, go } from "../app/navigation.js";
+import { itemPath } from "../app/navigation.js";
 import { useData } from "../hooks/useData.jsx";
 import PageHeader from "../components/PageHeader.jsx";
 import { Card, Grid } from "../components/MediaList.jsx";
 import "../styles/explore.css";
 
 const sections = {
-  Playlists: "Playlists",
-  Later: "Watch later",
   Genres: "Genres",
   Studios: "Studios",
   Upcoming: "Upcoming",
@@ -58,11 +66,18 @@ function useCommand() {
 }
 
 export function Explore() {
-  const [tab, select] = useState("Playlists");
+  const [tab, select] = useState("Genres");
   const { user } = useSession();
   return (
     <div className="page">
       <PageHeader category="Library" title="Explore" />
+      <div className="explore-preview" role="note">
+        <Compass aria-hidden="true" />
+        <div>
+          <strong>Explore is a work in progress</strong>
+          <p>Discovering movies and shows beyond your Jellyfin library is coming in a future update. You can still browse your library here.</p>
+        </div>
+      </div>
       <div className="media-filters" aria-label="Browse by">
         {Object.entries(sections)
           .filter(
@@ -79,35 +94,12 @@ export function Explore() {
             </button>
           ))}
       </div>
-      {tab === "Later" ? <Later /> : <Directory key={tab} tab={tab} />}
+      <Directory key={tab} tab={tab} />
       <WebEntry />
     </div>
   );
 }
 
-function Later() {
-  const { prefs, update } = useSession();
-  const list = Array.isArray(prefs.later) ? prefs.later : [];
-  return list.length ? (
-    list.map((i) => (
-      <div className="entry" key={i.Id}>
-        <a href={"#item/" + i.Id}>{i.Name}</a>
-        <Tooltip
-          title="Remove from Watch later"
-          onClick={() =>
-            update({ ...prefs, later: list.filter((x) => x.Id !== i.Id) })
-          }
-        >
-          <Minus />
-        </Tooltip>
-      </div>
-    ))
-  ) : (
-    <p className="empty">
-      Choose Watch later on a movie or show to save it here.
-    </p>
-  );
-}
 function WebEntry() {
   const [data] = useData(() => api("/veil/account"), []);
   return data?.web ? (
@@ -160,14 +152,7 @@ function Directory({ tab }) {
     );
   if (data === true) {
     const query = {
-      includeItemTypes:
-        tab === "Playlists"
-          ? "Playlist"
-          : tab === "Music"
-            ? kind
-            : tab === "Missing"
-              ? "Episode"
-              : tab,
+      includeItemTypes: tab === "Music" ? kind : tab === "Missing" ? "Episode" : tab,
       sortBy: "SortName",
       sortOrder: "Ascending",
     };
@@ -266,41 +251,26 @@ function Directory({ tab }) {
 
 export function SaveToList({ item }) {
   const [type, toggle] = useState("");
-  const { prefs, update } = useSession();
-  const later = Array.isArray(prefs.later) ? prefs.later : [];
-  const added = later.some((x) => x.Id === item.Id);
   return (
     <div className="list-actions">
-      {["BoxSet","Playlist"].map(kind=><button key={kind} aria-expanded={type===kind} onClick={()=>toggle(type===kind?"":kind)}><ListPlus/>Add to {kind==="BoxSet"?"collection":"playlist"}</button>)}
+      {["BoxSet","Playlist"].map(kind=><button key={kind} aria-expanded={type===kind} onClick={()=>toggle(type===kind?"":kind)}>{kind === "BoxSet" ? <FolderPlus /> : <ListPlus />}Add to {kind==="BoxSet"?"collection":"playlist"}</button>)}
       {type && <ListPicker key={type} initialType={type} item={item} close={()=>toggle("")}/>}
-      <button
-        aria-pressed={added}
-        onClick={() =>
-          update({
-            ...prefs,
-            later: added
-              ? later.filter((x) => x.Id !== item.Id)
-              : [...later, { Id: item.Id, Name: title(item) }],
-          })
-        }
-      >
-        {added ? <Check size={17} aria-hidden="true" /> : <Clock size={17} aria-hidden="true" />}
-        {added ? "Remove from Watch later" : "Watch later"}
-      </button>
+
 
     </div>
   );
 }
-function ListPicker({ item, close, initialType }) {
+function ListPicker({ item, close, initialType: type }) {
   const { user, tell } = useSession();
-  const [type, change] = useState(initialType),
-    [target, pick] = useState(""),
-    [name, rename] = useState("");
+  const [creating, setCreating] = useState(false),
+    [name, rename] = useState(""),
+    [error, setError] = useState(""),
+    [membershipVersion, refreshMembership] = useState(0);
   const [busy, run] = useCommand();
   const dialogRef = useRef(null);
   const [data, pending] = useData(
     (signal) =>
-      list(user.Id, { includeItemTypes: type, sortBy: "SortName" }, signal),
+      list(user.Id, { includeItemTypes: type, sortBy: "SortName", sortOrder: "Ascending" }, signal),
     [type, user.Id],
   );
   useEffect(() => {
@@ -311,35 +281,75 @@ function ListPicker({ item, close, initialType }) {
       if (el.open) el.close();
     };
   }, []);
-  const path = type === "Playlist" ? "/Playlists" : "/Collections";
-  function submit(e) {
-    e?.preventDefault();
+  const playlist = type === "Playlist";
+  const kind = playlist ? "playlist" : "collection";
+  const DestinationIcon = playlist ? ListMusic : Folder;
+  const destinations = (data?.Items || []).filter((i) => i.Id !== item.Id);
+  const path = playlist ? "/Playlists" : "/Collections";
+  const [membership] = useData(async (signal) => {
+    if (!destinations.length) return {};
+    const result = {};
+    let targetIds;
+    try {
+      targetIds = playlist ? await playlistTargetIds(item, user.Id, signal) : [item.Id];
+    } catch {
+      return Object.fromEntries(destinations.map(i => [i.Id, { status: "error" }]));
+    }
+    // Limit concurrent requests when an account owns many playlists.
+    let next = 0;
+    async function worker() {
+      while (next < destinations.length && !signal.aborted) {
+        const destination = destinations[next++];
+        try {
+          result[destination.Id] = await readListMembership({ destination, item, targetIds, playlist, userId: user.Id, signal });
+        } catch {
+          result[destination.Id] = { status: "error" };
+        }
+      }
+    }
+    await Promise.all(Array.from({ length: Math.min(destinations.length, 4) }, worker));
+    return result;
+  }, [item.Id, type, user.Id, destinations.map(i => i.Id), membershipVersion]);
+
+  function save(destination) {
+    if (busy || (!destination && !name.trim())) return;
+    const state = destination && membership?.[destination.Id];
+    if (destination && !["available", "partial"].includes(state?.status)) return;
     run(async () => {
-      const result = target
-        ? await api(
-            path + "/" + target + "/Items",
-            { ids: item.Id, userId: user.Id },
-            "POST",
-          )
-        : type === "Playlist"
-          ? await api(path, {}, "POST", {
-              Name: name.trim(),
-              Ids: [item.Id],
-              UserId: user.Id,
-              IsPublic: false,
-            })
-          : await api(path, { name: name.trim(), ids: item.Id }, "POST");
-      const id = target || result?.Id;
-      if (!id)
-        throw Error(
-          "List update could not be confirmed. Refresh before retrying.",
-        );
-      tell("List updated");
+      setError("");
+      try {
+        if (destination) {
+          // For a partially added series, append only the missing episodes.
+          const ids = state.status === "partial" ? state.missing : [item.Id];
+          for (let start = 0; start < ids.length; start += 80) {
+            await api(path + "/" + destination.Id + "/Items", {
+              ids: ids.slice(start, start + 80).join(","), userId: user.Id,
+            }, "POST");
+          }
+        } else {
+          const result = playlist
+            ? await api(path, {}, "POST", {
+                Name: name.trim(),
+                Ids: [item.Id],
+                UserId: user.Id,
+                IsPublic: false,
+              })
+            : await api(path, { name: name.trim(), ids: item.Id }, "POST");
+          if (!result?.Id)
+            throw Error("List update could not be confirmed. Refresh before retrying.");
+        }
+      } catch (e) {
+        setError(e.message || "Could not save. Please try again.");
+        refreshMembership(n => n + 1);
+        return;
+      }
+      tell("Added to " + (destination?.Name || name.trim()));
       close();
-      go((type === "Playlist" ? "playlist/" : "item/") + id);
+      if (!destination) window.dispatchEvent(new CustomEvent("veil:list-created", { detail: type }));
     });
   }
-  const heading = type === "Playlist" ? "Add to playlist" : "Add to collection";
+
+  const heading = creating ? "Create new " + kind : "Add to " + kind;
   return createPortal(
     <dialog
       ref={dialogRef}
@@ -364,81 +374,95 @@ function ListPicker({ item, close, initialType }) {
           <X />
         </button>
       </header>
-      <form className="ae-body list-dialog-form" onSubmit={submit}>
-        <label className="list-dialog-field">
-          <span>Type</span>
-          <Dropdown
-            aria-label="List type"
-            disabled={busy}
-            value={type}
-            onChange={(e) => {
-              change(e.target.value);
-              pick("");
-            }}
-          >
-            <option value="Playlist">Playlist</option>
-            <option value="BoxSet">Collection</option>
-          </Dropdown>
-        </label>
+      <div className="ae-body list-dialog-form" aria-busy={busy}>
+        {error && <p className="list-dialog-error" role="alert">{error}</p>}
         {!data ? (
           pending
+        ) : creating ? (
+          <form
+            className="list-create-form"
+            onSubmit={(e) => {
+              e.preventDefault();
+              save();
+            }}
+          >
+            <label className="list-dialog-field">
+              <span>{playlist ? "Playlist name" : "Collection name"}</span>
+              <input
+                autoFocus
+                disabled={busy}
+                maxLength={180}
+                placeholder={playlist ? "Playlist name" : "Collection name"}
+                value={name}
+                onChange={(e) => rename(e.target.value)}
+                required
+              />
+            </label>
+            <div className="list-dialog-actions">
+              <button type="button" disabled={busy} onClick={() => { setError(""); setCreating(false); }}>
+                Back
+              </button>
+              <button type="submit" className="primary" disabled={busy || !name.trim()}>
+                {busy ? "Creating..." : "Create"}
+              </button>
+            </div>
+          </form>
         ) : (
           <>
-            <label className="list-dialog-field">
-              <span>Destination</span>
-              <Dropdown
-                disabled={busy}
-                aria-label="Destination"
-                value={target}
-                onChange={(e) => pick(e.target.value)}
+            {destinations.length > 0 && (
+              <div
+                className="list-destinations"
+                role="group"
+                aria-label={playlist ? "Existing playlists" : "Existing collections"}
               >
-                <option value="">Create new</option>
-                {data.Items.map((i) => (
-                  <option key={i.Id} value={i.Id}>
-                    {i.Name}
-                  </option>
-                ))}
-              </Dropdown>
-            </label>
-            {!target && (
-              <label className="list-dialog-field">
-                <span>Name</span>
-                <input
-                  aria-label="List name"
-                  disabled={busy}
-                  maxLength={180}
-                  placeholder={
-                    type === "Playlist" ? "Playlist name" : "Collection name"
-                  }
-                  value={name}
-                  onChange={(e) => rename(e.target.value)}
-                />
-              </label>
+                {destinations.map((destination) => {
+                  const state = membership?.[destination.Id];
+                  const added = state?.status === "added";
+                  const partial = state?.status === "partial";
+                  return (
+                    <button
+                      key={destination.Id}
+                      type="button"
+                      className={added ? "list-destination-added" : ""}
+                      disabled={busy || !state || added || state.status === "error"}
+                      title={partial ? "Add remaining episodes" : undefined}
+                      onClick={() => save(destination)}
+                    >
+                      <DestinationIcon aria-hidden="true" />
+                      <span className="list-destination-name">{destination.Name}</span>
+                      {added ? <span className="list-membership-status added"><Check aria-hidden="true" /> Added</span>
+                        : partial ? <span className="list-membership-status partial">{state.count}/{state.total} added</span>
+                        : state?.status === "error" ? <span className="list-membership-status">Could not check</span>
+                        : !state ? <span className="list-membership-status">Checking...</span> : null}
+                    </button>
+                  );
+                })}
+              </div>
             )}
+            {membership && destinations.some(i => membership[i.Id]?.status === "error") && (
+              <button className="list-membership-retry" type="button" disabled={busy} onClick={() => refreshMembership(n => n + 1)}>Retry checking</button>
+            )}
+            <button
+              className="list-destination-create"
+              type="button"
+              disabled={busy}
+              onClick={() => { setError(""); setCreating(true); }}
+            >
+              <Plus aria-hidden="true" />
+              <span>Create new {kind}</span>
+            </button>
           </>
         )}
-        <div className="list-dialog-actions">
-          <button type="button" disabled={busy} onClick={close}>
-            Cancel
-          </button>
-          <button
-            type="submit"
-            className="primary"
-            disabled={busy || !data || (!target && !name.trim())}
-          >
-            {busy ? "Saving…" : target ? "Add" : "Create"}
-          </button>
-        </div>
-      </form>
+      </div>
     </dialog>,
     document.body,
   );
 }
 
-export function QueueButtons({ items }) {
+export function QueueButtons({ items, children, className = "" }) {
   const { playList } = useSession();
   return (
-    <div className="list-actions">
+    <div className={"list-actions " + className}>
       <button onClick={() => playList(items)}>
         <Play size={16} />
         Play all
@@ -447,13 +471,41 @@ export function QueueButtons({ items }) {
         <Shuffle size={16} />
         Shuffle
       </button>
+      {children}
     </div>
   );
 }
+
+function PlaylistEntryLabel({ item }) {
+  const episode = item.Type === "Episode";
+  const kind = !item.ImageTags?.Primary && item.ImageTags?.Thumb ? "Thumb" : "Primary";
+  const thumbnail = episode
+    ? `/jf/Items/${item.Id}/Images/${kind}?${params({ maxWidth: 320, quality: 90, tag: item.ImageTags?.[kind] })}`
+    : art(item, item.BackdropImageTags?.length ? "Backdrop" : "Primary", 320);
+  const episodeNumber = [item.ParentIndexNumber != null ? `Season ${item.ParentIndexNumber}` : null, item.IndexNumber != null ? `Episode ${item.IndexNumber}` : null].filter(Boolean).join(" · ");
+  const compactNumber = [item.ParentIndexNumber != null ? `S${item.ParentIndexNumber}` : null, item.IndexNumber != null ? `E${item.IndexNumber}` : null].filter(Boolean).join(" · ");
+  const subtitle = [item.ProductionYear, item.Type].filter(Boolean).join(" · ");
+  return <a className="playlist-entry-label" href={"#" + itemPath(item)}>
+    <span className="playlist-entry-thumb">
+      <Play size={18} aria-hidden="true" />
+      <Artwork key={thumbnail} src={thumbnail} loading="lazy" alt="" />
+    </span>
+    <span className="playlist-entry-text">
+      <strong>{item.Name}</strong>
+      {episode ? <small className="playlist-episode-meta">
+        {item.SeriesName && <span className="playlist-series-name">{item.SeriesName}</span>}
+        {episodeNumber && <span className="playlist-episode-number">{episodeNumber}</span>}
+        {compactNumber && <span className="playlist-episode-number-compact">{compactNumber}</span>}
+      </small> : subtitle && <small>{subtitle}</small>}
+    </span>
+  </a>;
+}
+
 export function Playlist({ id, collection }) {
   const { user, tell } = useSession();
   const [version, reload] = useState(0),
     [busy, run] = useCommand();
+  const [rowOverride, setRowOverride] = useState(null);
   const path = (collection ? "/Collections/" : "/Playlists/") + id + "/Items";
   const [data, pending] = useData(
     async (signal) => {
@@ -470,7 +522,8 @@ export function Playlist({ id, collection }) {
     [id, version, user.Id],
   );
   if (!data) return pending;
-  const { owner, rows } = data;
+  const { owner } = data;
+  const rows = rowOverride?.id === id && rowOverride.version === version ? rowOverride.rows : data.rows;
   const seen = new Set(),
     duplicates = new Set();
   if (!collection)
@@ -478,10 +531,8 @@ export function Playlist({ id, collection }) {
       if (seen.has(i.PlaylistItemId)) duplicates.add(i.PlaylistItemId);
       seen.add(i.PlaylistItemId);
     }
-  function modify(i, entry, to) {
-    const remove = to === undefined;
+  function modify(i, entry) {
     if (
-      remove &&
       !window.confirm(
         "Remove " +
           title(i) +
@@ -492,49 +543,65 @@ export function Playlist({ id, collection }) {
     )
       return;
     run(async () => {
-      if (remove)
-        await api(
-          path,
-          collection ? { ids: entry } : { entryIds: entry },
-          "DELETE",
-        );
-      else await api(path + "/" + entry + "/Move/" + to, {}, "POST");
+      await api(path, collection ? { ids: entry } : { entryIds: entry }, "DELETE");
       reload((n) => n + 1);
-      tell(remove ? "Removed from list" : "Order updated");
+      tell("Removed from list");
     });
   }
+  const entryKeys = rows.map((i, index) => i.PlaylistItemId && !duplicates.has(i.PlaylistItemId)
+    ? `entry:${i.PlaylistItemId}` : `row:${index}`);
+  const byKey = new Map(entryKeys.map((key, index) => [key, rows[index]]));
+  const safeEntry = key => key.startsWith("entry:");
+  function reorder(next, { item, to }) {
+    if (!safeEntry(item)) return;
+    run(async () => {
+      setRowOverride({ id, version, rows: next.map(key => byKey.get(key)) });
+      try {
+        await api(path + "/" + byKey.get(item).PlaylistItemId + "/Move/" + to, { userId: user.Id }, "POST");
+      } catch (error) {
+        setRowOverride({ id, version, rows });
+        throw error;
+      }
+      try {
+        const fresh = await api(path, { userId: user.Id });
+        setRowOverride({ id, version, rows: fresh.Items || [] });
+        tell("Order updated");
+      } catch {
+        tell("Order saved. Refresh the playlist to confirm.");
+      }
+    });
+  }
+  const hasPlayable = rows.some(i => i.MediaType === "Video" || ["Movie", "Video", "Episode"].includes(i.Type));
+  const renameButton = !collection && (
+    <button className="playlist-rename" aria-label="Rename playlist" title="Rename playlist" disabled={busy}
+      onClick={() => run(async () => {
+        const name = prompt("Playlist name", owner.Name)?.trim();
+        if (name && name !== owner.Name) {
+          await api("/veil/rename-playlist", {}, "POST", { id, name, account: user.Id });
+          reload(n => n + 1);
+        }
+      })}>
+      <Pencil size={16} /><span>Rename playlist</span>
+    </button>
+  );
   return (
-    <div className={collection ? "list-contents" : "page list-contents"}>
-      {!collection && <PageHeader category="Playlist" title={owner.Name} />}
+    <div className={collection ? "list-contents" : "page list-contents playlist-page"}>
+      {!collection && <PageHeader category="Playlist" title={owner.Name}
+        actions={(
+          <ContextMenu className="playlist-header-actions" content={<PlaylistPosterAction playlist={owner} disabled={busy} />}>
+            {open => <button type="button" className="playlist-header-more" aria-label="Playlist options" onClick={open} disabled={busy}><EllipsisVertical size={18} /></button>}
+          </ContextMenu>
+        )}
+      />}
       {!collection && (
-        <button
-          disabled={busy}
-          onClick={() =>
-            run(async () => {
-              const name = prompt("Playlist name", owner.Name)?.trim();
-              if (name && name !== owner.Name) {
-                await api("/veil/rename-playlist", {}, "POST", {
-                  id,
-                  name,
-                  account: user.Id,
-                });
-                reload((n) => n + 1);
-              }
-            })
-          }
-        >
-          Rename playlist
-        </button>
+        hasPlayable ? <QueueButtons items={rows} className="playlist-toolbar">{renameButton}</QueueButtons>
+          : <div className="list-actions playlist-toolbar-only">{renameButton}</div>
       )}
       {!rows.length ? (
         <p className="empty">This list is empty.</p>
       ) : (
         <>
-          {rows.some(
-            (i) =>
-              i.MediaType === "Video" ||
-              ["Movie", "Video", "Episode"].includes(i.Type),
-          ) && <QueueButtons items={rows} />}
+          {collection && hasPlayable && <QueueButtons items={rows} />}
           {duplicates.size > 0 && (
             <p role="status">
               Jellyfin returned identical entry IDs. Edits to repeated entries
@@ -557,45 +624,20 @@ export function Playlist({ id, collection }) {
               ))}
             </div>
           ) : (
-            rows.map((i, n) => {
-              const entry = duplicates.has(i.PlaylistItemId)
-                ? null
-                : i.PlaylistItemId;
-              return (
-                <div className="entry" key={n + "-" + i.Id}>
-                  <a href={"#" + itemPath(i)}>
-                    {n + 1}. {title(i)}
-                  </a>
-                  {!collection && entry && (
-                    <>
-                      <Tooltip
-                        title="Move up"
-                        disabled={busy || !n}
-                        onClick={() => modify(i, entry, n - 1)}
-                      >
-                        <ArrowUp />
-                      </Tooltip>
-                      <Tooltip
-                        title="Move down"
-                        disabled={busy || n === rows.length - 1}
-                        onClick={() => modify(i, entry, n + 1)}
-                      >
-                        <ArrowDown />
-                      </Tooltip>
-                    </>
-                  )}
-                  {entry && (
-                    <Tooltip
-                      title="Remove from list"
-                      disabled={busy}
-                      onClick={() => modify(i, entry)}
-                    >
-                      <Minus />
-                    </Tooltip>
-                  )}
-                </div>
-              );
-            })
+            <div className="playlist-sortable">
+              <SortableList
+                label="Playlist order"
+                items={entryKeys}
+                getLabel={key => title(byKey.get(key))}
+                renderLabel={key => <PlaylistEntryLabel item={byKey.get(key)} />}
+                numbered
+                disabled={busy}
+                canMove={safeEntry}
+                canRemove={safeEntry}
+                onChange={reorder}
+                onRemove={key => modify(byKey.get(key), byKey.get(key).PlaylistItemId)}
+              />
+            </div>
           )}
         </>
       )}

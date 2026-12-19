@@ -226,6 +226,14 @@ main {
   margin-bottom: 1.12rem;
 }
 
+.library-overview :is(.library-collections, .library-playlists) {
+  margin-top: 1.75rem;
+}
+
+.library-overview :is(.library-collections, .library-playlists) h2 {
+  margin: 0 0 .75rem;
+}
+
 .track {
   display: flex;
   gap: var(--gap);
@@ -334,12 +342,15 @@ main {
 
 .card:hover .poster,
 .card:focus-visible .poster,
+.card-shell:hover .poster,
+.card-shell:focus-within .poster,
 .libraries a:hover {
-  transform: translateY(-0.22rem);
+  transform: var(--card-hover-transform, translateY(-0.22rem));
   filter: brightness(1.16);
 }
 
-.card:hover .poster:after {
+.card:hover .poster:after,
+.card-shell:hover .poster:after {
   border-color: #ffffffaa;
 }
 
@@ -412,18 +423,44 @@ main {
   border-radius: 0.8rem;
   display: flex;
   align-items: end;
-  padding: 1rem;
+  padding: .45rem .85rem;
   background: linear-gradient(145deg, #212c3a, #11151a);
 }
 
 .libraries img {
   z-index: -1;
-  opacity: 0.55;
+  opacity: 1;
+}
+
+.libraries a:after {
+  box-shadow: none;
+}
+
+.libraries a::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(to top, rgba(0, 0, 0, .68), rgba(0, 0, 0, .42) 18%, rgba(0, 0, 0, .16) 36%, transparent 60%);
+  pointer-events: none;
 }
 
 .libraries b {
+  position: relative;
   z-index: 1;
   text-shadow: 0 1px 5px black;
+}
+
+.libraries .library-title-hidden:has(img[data-loaded="true"]:not([hidden]))::before,
+.libraries .library-title-hidden:has(img[data-loaded="true"]:not([hidden])) b {
+  display: none;
+}
+
+.library-tile { position: relative; isolation: isolate; min-width: 0; }
+.library-tile a { width: 100%; }
+.libraries .library-tile:hover a,
+.libraries .library-tile:focus-within a {
+  transform: var(--card-hover-transform, translateY(-.22rem));
+  filter: brightness(1.16);
 }
 
 .grid {

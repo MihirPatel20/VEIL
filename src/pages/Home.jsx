@@ -13,29 +13,33 @@ import {
 } from "../components/MediaActions.jsx";
 import { Rail, Libraries } from "../components/MediaList.jsx";
 
+const FEATURED_INTERVAL_MS = 6000;
+
 function Hero({ items }) {
   const [idx, set] = useState(0),
-    [pause, hold] = useState(false),
+    [hoveredControl, setHoveredControl] = useState(false),
+    [keyboardFocus, setKeyboardFocus] = useState(false),
     { prefs } = useSession();
   const i = items[idx] || items[0];
   useEffect(() => {
     if (
-      pause ||
+      hoveredControl ||
+      keyboardFocus ||
       !prefs.rotate ||
       items.length < 2 ||
       matchMedia("(prefers-reduced-motion: reduce)").matches
     )
       return;
-    const timer = setTimeout(() => set((idx + 1) % items.length), 12000);
+    const timer = setTimeout(() => set(current => (current + 1) % items.length), FEATURED_INTERVAL_MS);
     return () => clearTimeout(timer);
-  }, [pause, idx, items, prefs.rotate]);
+  }, [hoveredControl, keyboardFocus, idx, items.length, prefs.rotate]);
   return (
     <header
       className="hero"
-      onMouseEnter={() => hold(true)}
-      onMouseLeave={() => hold(false)}
-      onFocus={() => hold(true)}
-      onBlur={() => hold(false)}
+      onMouseOver={(e) => setHoveredControl(Boolean(e.target.closest(".heroBody a, .heroBody button")))}
+      onMouseLeave={() => setHoveredControl(false)}
+      onFocus={(e) => setKeyboardFocus(e.target.matches(":focus-visible"))}
+      onBlur={() => setKeyboardFocus(false)}
       onTouchStart={(e) => (e.currentTarget.dataset.tx = e.touches[0].clientX)}
       onTouchEnd={(e) => {
         const start = Number(e.currentTarget.dataset.tx);
@@ -96,7 +100,19 @@ function Home() {
     user: { Id: userId },
     patch,
     prefs,
+    tell,
   } = useSession();
+  const [resumeRevision, refreshResume] = useState(0);
+  async function removeResume(item) {
+    try {
+      const data = await api(`/UserItems/${item.Id}/UserData`, { userId }, "POST", { PlaybackPositionTicks: 0 });
+      if (data?.PlaybackPositionTicks !== 0) throw new Error("Jellyfin did not confirm that the resume position was cleared.");
+      refreshResume(n => n + 1);
+      tell("Removed from Continue Watching");
+    } catch (error) {
+      tell(error.message || "Could not remove from Continue Watching.");
+    }
+  }
   const showResume = prefs.showResume !== false;
   const showRecent = prefs.showRecent !== false;
   const showNextUp = prefs.showNextUp !== false;
@@ -154,7 +170,7 @@ function Home() {
         because: because?.Items,
       };
     },
-    [userId, showResume, showRecent, showNextUp, showBecause, showLibraries],
+    [userId, showResume, showRecent, showNextUp, showBecause, showLibraries, resumeRevision],
   );
   if (!data) return fallback;
   const { featured, resume, recent, next, views, becauseName, because } = data;
@@ -180,6 +196,7 @@ function Home() {
             key={key}
             name={homeRows[key]}
             items={{ resume, recent, next }[key]}
+            onRemoveResume={key === "resume" ? removeResume : undefined}
           />
         );
       })}

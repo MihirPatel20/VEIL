@@ -1,6 +1,7 @@
 // Called after VEIL has verified the local session. Never accept an upstream
 // server, user id, token or Jellyfin path from an incoming admin request.
 import { createHash } from "node:crypto";
+import { regeneratePlaylistPoster } from "./playlistPoster.mjs";
 const revision = (item) =>
   createHash("sha256")
     .update(
@@ -141,6 +142,57 @@ export async function veilAdmin(req, res, { server, authorization }) {
       if (updated.Name !== input.name.trim())
         throw failure(409, "Could not verify the updated name.");
       return send(200, { ok: true });
+    }
+    if (action === "POST offline-progress") {
+      const stamp = Date.parse(input.updatedAt);
+      if (typeof input.id !== "string" || !/^[a-f0-9-]{32,36}$/i.test(input.id) ||
+          !Number.isSafeInteger(input.positionTicks) || input.positionTicks < 0 ||
+          typeof input.completed !== "boolean" || !Number.isFinite(stamp) || stamp > Date.now() + 300000)
+        throw failure(400, "Invalid offline playback progress.");
+      const item = await call("/Items/" + input.id + "?" + new URLSearchParams({ userId: me.Id }));
+      if (item.Id !== input.id || !(["Movie", "Episode", "Video", "MusicVideo"].includes(item.Type) || item.MediaType === "Video"))
+        throw failure(400, "Video is unavailable.");
+      const latest = Date.parse(item.UserData?.LastPlayedDate || "");
+      if (Number.isFinite(latest) && latest > stamp) return send(200, { ok: true, skipped: true });
+      const duration = Number(item.RunTimeTicks) || 0;
+      await call("/UserItems/" + input.id + "/UserData?" + new URLSearchParams({ userId: me.Id }), "POST", {
+        PlaybackPositionTicks: input.completed ? 0 : Math.min(input.positionTicks, duration || input.positionTicks),
+        LastPlayedDate: new Date(stamp).toISOString(),
+        ...(input.completed ? { Played: true } : {}),
+      });
+      return send(200, { ok: true });
+    }
+    if (action === "POST regenerate-playlist-poster") {
+      if (typeof input.id !== "string" || !/^[a-f0-9-]{32,36}$/i.test(input.id))
+        throw failure(400, "Invalid playlist.");
+      const item = await call("/Items/" + input.id + "?" + new URLSearchParams({ userId: me.Id }));
+      if (item?.Type !== "Playlist") throw failure(400, "Select a playlist.");
+      // Jellyfin's playlist-users endpoint is owner-only. Check using the
+      // caller's session, never the privileged image-upload credential.
+      try {
+        const shares = await call("/Playlists/" + input.id + "/Users");
+        if (!Array.isArray(shares)) throw failure(403, "Playlist ownership could not be verified.");
+      } catch (e) {
+        if (e.status === 403 || e.status === 404)
+          throw failure(403, "Only the playlist owner can regenerate its poster.");
+        throw e;
+      }
+      let uploadToken;
+      if (!admin) {
+        // Credentials are explicitly tied to one Jellyfin URL because VEIL
+        // supports sign-in to different servers. Never forward a key elsewhere.
+        const configuredServer = process.env.VEIL_JELLYFIN_SERVER?.trim();
+        const configuredKey = process.env.VEIL_JELLYFIN_API_KEY?.trim();
+        const normalize = (value) => new URL(value).href.replace(/\/+$/, "");
+        let matches = false;
+        try { matches = !!configuredServer && normalize(configuredServer) === normalize(server); } catch {}
+        if (!matches || !configuredKey)
+          throw failure(403, "Ask the VEIL administrator to configure the Jellyfin poster API key for this server.");
+        uploadToken = configuredKey;
+      }
+      const rows = await call("/Playlists/" + input.id + "/Items?" + new URLSearchParams({ userId: me.Id }));
+      const count = await regeneratePlaylistPoster({ server, authorization, uploadToken, id: input.id, items: rows?.Items || [], signal: abort.signal });
+      return send(200, { ok: true, count });
     }
     if (!admin) throw failure(403, "Administrator access required.");
     if (action === "POST create-user") {

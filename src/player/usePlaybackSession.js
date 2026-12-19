@@ -2,7 +2,8 @@ import { useEffect, useRef, useState } from "react";
 import Hls from "hls.js";
 import { api, T, params } from "../services/api.js";
 import { device, textTrack } from "./deviceProfile.js";
-import { loadStreamPrefs, matchLanguageStream } from "./streamPrefs.js";
+import { loadStreamPrefs } from "./streamPrefs.js";
+import { prepareTracks, confirmTracks } from "./languagePrefs.mjs";
 
 const ABR_LADDER = [2, 4, 8, 10];
 const ABR_COOLDOWN_MS = 20000;
@@ -18,9 +19,16 @@ function snapDown(mbps) {
 }
 
 function initialAutoRateMbps() {
-  const conn = navigator.connection || navigator.mozConnection || navigator.webkitConnection;
+  const conn =
+    navigator.connection ||
+    navigator.mozConnection ||
+    navigator.webkitConnection;
   if (conn) {
-    if (conn.saveData || conn.effectiveType === "slow-2g" || conn.effectiveType === "2g")
+    if (
+      conn.saveData ||
+      conn.effectiveType === "slow-2g" ||
+      conn.effectiveType === "2g"
+    )
       return 2;
     if (conn.effectiveType === "3g") return 4;
     if (Number.isFinite(conn.downlink) && conn.downlink > 0) {
@@ -45,20 +53,22 @@ export function usePlaybackSession({
   speed,
 }) {
   const [choice, choose] = useState(() => {
-      const saved = loadStreamPrefs(user.Id, item.Id);
       const cfg = userConfig || user.Configuration || {};
-      if (cfg.RememberAudioSelections === false) delete saved.audio;
-      if (cfg.RememberSubtitleSelections === false) delete saved.sub;
-      Object.assign(saved, item.overrides);
+      const prepared =
+        item.prepared ||
+        prepareTracks(
+          item,
+          prefs,
+          cfg,
+          loadStreamPrefs(user.Id, item.Id).mediaSourceId,
+        );
       return {
-        audio: saved.audio !== undefined ? Number(saved.audio) : undefined,
-        sub:
-          saved.sub !== undefined
-            ? Number(saved.sub)
-            : prefs.subs
-              ? undefined
-              : -1,
-        mediaSourceId: saved.mediaSourceId || undefined,
+        audio: prepared.audio,
+        sub: prepared.sub,
+        mediaSourceId: prepared.mediaSourceId,
+        prepared,
+        selectionPrefs: prefs,
+        reconcile: 0,
         rate: prefs.rate,
         abrRate: null,
         force: false,
@@ -229,15 +239,17 @@ export function usePlaybackSession({
 
     async function start() {
       const rateBps = (isAuto ? activeRateMbps : activeRateMbps) * 1000000;
+      const known = choice.prepared;
+      const firstAudio = known?.audios?.[0]?.Index;
       const nonDefaultAudio =
         choice.audio != null &&
-        info?.audios?.length > 0 &&
-        choice.audio !== info.audios[0].Index;
+        firstAudio != null &&
+        choice.audio !== firstAudio;
       const force =
         choice.force ||
         nonDefaultAudio ||
         (choice.sub >= 0 &&
-          info?.subs.some((t) => t.Index === choice.sub && !textTrack(t)));
+          known?.subs?.some((t) => t.Index === choice.sub && !textTrack(t)));
       const payload = {
         UserId: user.Id,
         DeviceProfile: device(rateBps, force),
@@ -278,38 +290,37 @@ export function usePlaybackSession({
         audios = streams.filter((x) => x.Type === "Audio"),
         subs = streams.filter((x) => x.Type === "Subtitle");
       const cfg = userConfig || user.Configuration || {};
-      const prefAudio = matchLanguageStream(
-        audios,
-        cfg.AudioLanguagePreference,
+      const confirmed = confirmTracks(
+        source,
+        item,
+        choice.selectionPrefs || prefs,
+        cfg,
+        choice.prepared,
       );
-      const prefSub =
-        cfg.SubtitleMode === "Always" ||
-        !cfg.SubtitleMode ||
-        cfg.SubtitleMode === "Default"
-          ? matchLanguageStream(subs, cfg.SubtitleLanguagePreference)
-          : null;
+      audio = confirmed.audio;
+      sub = confirmed.sub;
       const defaultAudio =
-        (cfg.PlayDefaultAudioTrack
-          ? audios.find((t) => t.IsDefault)?.Index
-          : prefAudio?.Index) ??
-        source.DefaultAudioStreamIndex ??
-        audios[0]?.Index;
-      audio =
-        choice.audio != null && audios.some((t) => t.Index === choice.audio)
-          ? choice.audio
-          : defaultAudio;
-      sub =
-        choice.sub === -1
-          ? -1
-          : choice.sub != null && subs.some((t) => t.Index === choice.sub)
-            ? choice.sub
-            : cfg.SubtitleMode === "None"
-              ? -1
-              : cfg.SubtitleMode === "OnlyForced" && prefs.subs
-                ? (subs.find((t) => t.IsForced)?.Index ?? -1)
-                : prefs.subs
-                  ? (prefSub?.Index ?? source.DefaultSubtitleStreamIndex ?? -1)
-                  : -1;
+        audios.find((t) => t.IsDefault)?.Index ?? audios[0]?.Index;
+      // Only renegotiate if the actual media source differs from the prepared selection.
+      // This also handles direct launches with incomplete metadata.
+      if (
+        (audio !== choice.audio || sub !== choice.sub) &&
+        (audio != null || choice.audio != null || sub >= 0 || choice.sub >= 0)
+      ) {
+        if (choice.reconcile >= 2)
+          throw Error(
+            "The server returned inconsistent audio or subtitle tracks.",
+          );
+        choose({
+          ...choice,
+          audio,
+          sub,
+          mediaSourceId: source.Id,
+          prepared: confirmed,
+          reconcile: (choice.reconcile || 0) + 1,
+        });
+        return;
+      }
       const selected = subs.find((t) => t.Index === sub);
       const nonFirstAudio =
         audios.length > 1 && audio != null && audio !== audios[0].Index;
@@ -325,7 +336,14 @@ export function usePlaybackSession({
         ((nonFirstAudio || (selected && !textTrack(selected))) && !force) ||
         (!direct && !source.TranscodingUrl && !choice.force)
       ) {
-        choose({ ...choice, audio, sub, force: true });
+        choose({
+          ...choice,
+          audio,
+          sub,
+          mediaSourceId: source.Id,
+          prepared: confirmed,
+          force: true,
+        });
         return;
       }
       method = direct ? "DirectPlay" : "Transcode";
@@ -514,9 +532,7 @@ export function usePlaybackSession({
           });
           hls.on(Hls.Events.FRAG_LOADED, (_, data) => {
             const loadedBytes =
-              data?.frag?.stats?.loaded ||
-              data?.payload?.byteLength ||
-              0;
+              data?.frag?.stats?.loaded || data?.payload?.byteLength || 0;
             if (loadedBytes > 0) {
               dataBytesRef.current += loadedBytes;
               const now = performance.now();

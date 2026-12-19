@@ -40,6 +40,7 @@ import {
 import { useRef, useState, useEffect } from "react";
 import { usePlaybackSession } from "../player/usePlaybackSession.js";
 import { saveStreamPrefs } from "../player/streamPrefs.js";
+import { trackLanguageLabel, sortTrackOptions, changeTrackPreference, trackOverride, prepareTracks, prepareSource } from "../player/languagePrefs.mjs";
 import { supportsHdr, supportsDolbyVision } from "../player/deviceProfile.js";
 
 import { api, clock, position, title, T } from "../services/api.js";
@@ -72,6 +73,8 @@ export default function Player({
   userConfig,
   prefs,
   updatePrefs,
+  preparePlayback,
+  skipIntro = false,
   restart,
   close,
   next,
@@ -98,6 +101,9 @@ export default function Player({
     [subOffset, setSubOffset] = useState(0),
     [audioDelay, setAudioDelay] = useState(0),
     [hoverSeek, setHoverSeek] = useState(null);
+  useEffect(() => {
+    if (upcoming) preparePlayback?.(upcoming);
+  }, [upcoming, prefs, userConfig]);
   const cueOriginsRef = useRef(new WeakMap());
   const autoSkippedRef = useRef(new Set());
   const audioGraphRef = useRef(null);
@@ -190,27 +196,21 @@ export default function Player({
     if (rotating.current) return;
     const player = root.current;
     const orientation = window.screen.orientation;
-    if (!orientation?.lock || !player.requestFullscreen) {
-      feedback("Use phone auto-rotate", 3000);
-      return;
-    }
+    if (!orientation?.lock) return;
     const landscape =
       orientation.type?.startsWith("landscape") ??
       window.innerWidth > window.innerHeight;
     rotating.current = true;
     try {
-      if (document.fullscreenElement !== player)
+      if (!document.fullscreenElement)
         await player.requestFullscreen();
-      if (!player.isConnected || document.fullscreenElement !== player) return;
+      if (!player.isConnected || !document.fullscreenElement) return;
       await orientation.lock(target ?? (landscape ? "portrait" : "landscape"));
       orientationOwned.current = true;
-      if (document.fullscreenElement !== player || !player.isConnected)
+      if (!document.fullscreenElement || !player.isConnected)
         releaseOrientation();
     } catch {
-      if (player.isConnected) {
-        wake();
-        feedback("Rotation blocked. Use auto-rotate", 3000);
-      }
+      if (player.isConnected) wake();
     } finally {
       rotating.current = false;
     }
@@ -271,7 +271,7 @@ export default function Player({
     document.body.style.overflow = "hidden";
     wake();
     const sync = () => {
-      const active = document.fullscreenElement === root.current;
+      const active = !!document.fullscreenElement;
       screen(active);
       if (!active) releaseOrientation();
     };
@@ -283,9 +283,13 @@ export default function Player({
         userId: user.Id,
         startItemId: item.Id,
         limit: 2,
+        fields: "MediaSources,MediaStreams,Chapters,Trickplay,Overview",
       })
         .then((d) => {
-          if (d.Items[0]?.Id === item.Id) queue(d.Items[1]);
+          if (d.Items[0]?.Id === item.Id && d.Items[1]) {
+            const following = { ...d.Items[1], SeriesId: d.Items[1].SeriesId || item.SeriesId };
+            queue(following);
+          }
         })
         .catch(() => {});
       api("/Shows/" + item.SeriesId + "/Episodes", {
@@ -388,10 +392,14 @@ export default function Player({
               : null;
         if (!type) continue;
         const start = chs[i].StartPositionTicks || 0;
-        const end =
-          chs[i + 1]?.StartPositionTicks ?? item.RunTimeTicks ?? 0;
+        const end = chs[i + 1]?.StartPositionTicks ?? item.RunTimeTicks ?? 0;
         if (end > start) {
-          out.push({ Id: "ch-" + i, Type: type, StartTicks: start, EndTicks: end });
+          out.push({
+            Id: "ch-" + i,
+            Type: type,
+            StartTicks: start,
+            EndTicks: end,
+          });
         }
       }
       return out;
@@ -506,28 +514,34 @@ export default function Player({
     return () => removeEventListener("keydown", keys);
   });
   function select(k, value) {
-    const num = Number(value);
+    if (value === "global") return resetLanguages();
     if (k === "audio" || k === "sub") {
-      if (
-        (k === "audio"
-          ? userConfig?.RememberAudioSelections
-          : userConfig?.RememberSubtitleSelections) !== false
-      )
-        saveStreamPrefs(user.Id, item.Id, { [k]: num });
-    } else if (k === "rate" && updatePrefs) {
-      updatePrefs({ ...prefs, rate: num });
+      const num = Number(value);
+      const stream = (k === "audio" ? info?.audios : info?.subs)?.find(t => t.Index === num);
+      if (k === "audio" && !stream) return;
+      const selectionPrefs = changeTrackPreference(prefs, item, k, stream);
+      updatePrefs?.(prev => changeTrackPreference(prev, item, k, stream));
+      const source = info?.sources?.find(s => s.Id === info.mediaSourceId);
+      const prepared = source ? prepareSource(source, item, selectionPrefs, userConfig || user.Configuration || {}) : undefined;
+      if (prepared) prepared[k] = num;
+      choose({ ...choice, ...prepared, [k]: num, prepared, selectionPrefs, force: false, reconcile: 0 });
+      return;
     }
-    choose({
-      ...choice,
-      [k]: num,
-      force: false,
-      ...(k === "rate" ? { abrRate: null, decodeFailed: false } : {}),
-    });
+    const num = Number(value);
+    if (k === "rate") updatePrefs?.(prev => ({ ...prev, rate: num }));
+    choose({ ...choice, [k]: num, force: false, ...(k === "rate" ? { abrRate: null, decodeFailed: false } : {}) });
   }
-  const tracks = (list = []) =>
-    list.map((t) => [
+  function resetLanguages() {
+    const selectionPrefs = changeTrackPreference(prefs, item, "reset");
+    updatePrefs?.(prev => changeTrackPreference(prev, item, "reset"));
+    const source = info?.sources?.find(s => s.Id === info.mediaSourceId);
+    const prepared = source ? prepareSource(source, item, selectionPrefs, userConfig || user.Configuration || {}) : prepareTracks(item, selectionPrefs, userConfig || user.Configuration || {}, choice.mediaSourceId);
+    choose({ ...choice, ...prepared, prepared, selectionPrefs, force: false, reconcile: 0 });
+  }
+  const tracks = (list = [], kind) =>
+    sortTrackOptions(list, prefs, userConfig || user.Configuration || {}, kind).map((t) => [
       t.Index,
-      t.DisplayTitle || t.Language || "Track " + t.Index,
+      trackLanguageLabel(t),
     ]);
   const menus = {
     fit: [
@@ -540,12 +554,12 @@ export default function Player({
         ["fill", "Stretch - Match screen"],
       ],
     ],
-    audio: ["Audio", AudioLines, info?.audio, tracks(info?.audios)],
+    audio: ["Audio", AudioLines, info?.audio, [...tracks(info?.audios, "audio"), ...(trackOverride(prefs, item).audio || trackOverride(prefs, item).sub ? [["global", "Use global language preferences"]] : [])]],
     sub: [
       "Subtitles",
       Captions,
       info?.sub ?? -1,
-      [[-1, "Off"], ...tracks(info?.subs)],
+      [[-1, "Off"], ...tracks(info?.subs, "sub"), ...(trackOverride(prefs, item).audio || trackOverride(prefs, item).sub ? [["global", "Use global language preferences"]] : [])],
     ],
     rate: [
       "Bitrate",
@@ -586,7 +600,7 @@ export default function Player({
     if (
       loading ||
       !video.current?.readyState ||
-      !prefs.autoSkipIntro ||
+      !skipIntro ||
       !activeSegment ||
       activeSegment.Type !== "Intro"
     )
@@ -596,7 +610,7 @@ export default function Player({
     autoSkippedRef.current.add(segKey);
     jump(activeSegment.EndTicks / T);
     feedback("Skipped intro", 2000);
-  }, [activeSegment, prefs.autoSkipIntro, loading]);
+  }, [activeSegment, skipIntro, loading]);
   const trickplay = pickTrickplay(item, info?.mediaSourceId);
   const sources =
     item.MediaSources?.length > 1 ? item.MediaSources : info?.sources || [];
@@ -667,7 +681,11 @@ export default function Player({
             orig.snapToLines = cue.snapToLines;
           }
           // Leave top-aligned captions untouched (e.g. signs/songs).
-          if (typeof orig.line === "number" && orig.snapToLines === false && orig.line < 50)
+          if (
+            typeof orig.line === "number" &&
+            orig.snapToLines === false &&
+            orig.line < 50
+          )
             continue;
           cue.snapToLines = false;
           cue.line = targetLine;
@@ -700,20 +718,17 @@ export default function Player({
             role="status"
             aria-label="Data usage"
           >
-            <Wifi size={13} aria-hidden="true" />
+            <strong>
+              {dataStats?.speedBps >= 1048576
+                ? (dataStats.speedBps / 1048576).toFixed(1) + " MB/s"
+                : Math.round((dataStats?.speedBps || 0) / 1024) + " KB/s"}
+            </strong>
             <span>
               {dataStats?.estimated ? "~" : ""}
               {dataStats?.bytes >= 1073741824
                 ? (dataStats.bytes / 1073741824).toFixed(2) + " GB"
                 : ((dataStats?.bytes || 0) / 1048576).toFixed(1) + " MB"}
             </span>
-            {dataStats?.speedBps > 0 && (
-              <small>
-                {dataStats.speedBps >= 1048576
-                  ? (dataStats.speedBps / 1048576).toFixed(1) + " MB/s"
-                  : Math.round(dataStats.speedBps / 1024) + " KB/s"}
-              </small>
-            )}
           </div>
         )}
         {showStats && (
@@ -798,10 +813,7 @@ export default function Player({
           (upcoming &&
           (activeSegment?.Type === "Outro" ||
             (duration > 60 && time >= duration - 30)) ? (
-            <button
-              className="skip-segment"
-              onClick={() => exit(true)}
-            >
+            <button className="skip-segment" onClick={() => exit(true)}>
               <SkipForward size={16} />
               {remaining === null ? "Next Episode" : "Next in Queue"}
             </button>
@@ -1130,261 +1142,273 @@ export default function Player({
                 video.current.volume = +e.target.value;
               }}
             />
-            {menus.audio && (() => {
-              const [label, Icon, current, options] = menus.audio;
-              const open = settings === "audio";
-              return (
-                <div
-                  className="track-picker"
-                  key="audio"
-                  onBlur={(e) => {
-                    if (open && !e.currentTarget.contains(e.relatedTarget))
-                      menu(false);
-                  }}
-                >
-                  <Tooltip
-                    title={label}
-                    aria-label={label}
-                    aria-expanded={open}
-                    onClick={() => menu(open ? false : "audio")}
+            {menus.audio &&
+              (() => {
+                const [label, Icon, current, options] = menus.audio;
+                const open = settings === "audio";
+                return (
+                  <div
+                    className="track-picker"
+                    key="audio"
+                    onBlur={(e) => {
+                      if (open && !e.currentTarget.contains(e.relatedTarget))
+                        menu(false);
+                    }}
                   >
-                    <Icon size={22} />
-                  </Tooltip>
-                  {open && (
-                    <div className="tracks" role="group" aria-label={label}>
-                      <header>
-                        <Icon size={17} />
-                        {label}
-                      </header>
-                      {!options.length && <small>No tracks available</small>}
-                      {options.map(([value, name]) => (
-                        <button
-                          key={value}
-                          data-value={value}
-                          aria-pressed={value === current}
-                          onClick={(e) => {
-                            e.currentTarget
-                              .closest(".track-picker")
-                              .firstElementChild.focus();
-                            menu(false);
-                            if (value === current) return;
-                            select("audio", value);
-                          }}
-                        >
-                          <span>{name}</span>
-                          {value === current && <Check size={17} />}
-                        </button>
-                      ))}
-                      <div className="sub-size-setting sub-setting-footer">
-                        <span>Delay</span>
-                        <button
-                          type="button"
-                          onClick={() =>
-                            setAudioDelay((d) => Math.max(0, d - 50))
-                          }
-                        >
-                          −
-                        </button>
-                        <small>{audioDelay} ms</small>
-                        <button
-                          type="button"
-                          onClick={() =>
-                            setAudioDelay((d) => Math.min(2000, d + 50))
-                          }
-                        >
-                          +
-                        </button>
-                        {audioDelay > 0 && (
-                          <button type="button" onClick={() => setAudioDelay(0)}>
-                            Reset
-                          </button>
-                        )}
-                      </div>
-                    </div>
-                  )}
-                </div>
-              );
-            })()}
-            {menus.sub && (() => {
-              const [label, Icon, current, options] = menus.sub;
-              const open = settings === "sub" || settings === "sub-style";
-              const customizing = settings === "sub-style";
-              return (
-                <div
-                  className="track-picker"
-                  key="sub"
-                  onBlur={(e) => {
-                    if (open && !e.currentTarget.contains(e.relatedTarget))
-                      menu(false);
-                  }}
-                >
-                  <Tooltip
-                    title={label}
-                    aria-label={label}
-                    aria-expanded={open}
-                    onClick={() => menu(open ? false : "sub")}
-                  >
-                    <Icon size={22} />
-                  </Tooltip>
-                  {open && !customizing && (
-                    <div className="tracks" role="group" aria-label={label}>
-                      <header>
-                        <Icon size={17} />
-                        <span>{label}</span>
-                        <button
-                          type="button"
-                          className="tracks-header-action"
-                          aria-label="Subtitle style and timing"
-                          title="Style & timing"
-                          onClick={() => menu("sub-style")}
-                        >
-                          <SlidersHorizontal size={16} />
-                        </button>
-                      </header>
-                      {!options.length && <small>No tracks available</small>}
-                      {options.map(([value, name]) => (
-                        <button
-                          key={value}
-                          data-value={value}
-                          aria-pressed={value === current}
-                          onClick={(e) => {
-                            e.currentTarget
-                              .closest(".track-picker")
-                              .firstElementChild.focus();
-                            menu(false);
-                            if (value === current) return;
-                            select("sub", value);
-                          }}
-                        >
-                          <span>{name}</span>
-                          {value === current && <Check size={17} />}
-                        </button>
-                      ))}
-                    </div>
-                  )}
-                  {open && customizing && (
-                    <div
-                      className="tracks"
-                      role="group"
-                      aria-label="Subtitle style and timing"
+                    <Tooltip
+                      title={label}
+                      aria-label={label}
+                      aria-expanded={open}
+                      onClick={() => menu(open ? false : "audio")}
                     >
-                      <header>
-                        <button
-                          type="button"
-                          className="tracks-back"
-                          aria-label="Back to subtitles"
-                          onClick={() => menu("sub")}
-                        >
-                          <ArrowLeft size={16} />
-                        </button>
-                        <SlidersHorizontal size={16} />
-                        Style &amp; timing
-                      </header>
-                      {updatePrefs && (
-                        <>
-                          <div className="sub-size-setting">
-                            <span>Size</span>
-                            {[
-                              ["0.9em", "S"],
-                              ["1.1em", "M"],
-                              ["1.35em", "L"],
-                              ["1.6em", "XL"],
-                            ].map(([size, name]) => (
-                              <button
-                                key={size}
-                                type="button"
-                                aria-pressed={
-                                  (prefs.subSize || "1.1em") === size
-                                }
-                                onClick={() =>
-                                  updatePrefs({ ...prefs, subSize: size })
-                                }
-                              >
-                                {name}
-                              </button>
-                            ))}
-                          </div>
-                          <div className="sub-size-setting">
-                            <span>Color</span>
-                            {[
-                              ["#ffffff", "White"],
-                              ["#fde047", "Yellow"],
-                              ["#67e8f9", "Cyan"],
-                            ].map(([color, name]) => (
-                              <button
-                                key={color}
-                                type="button"
-                                aria-pressed={
-                                  (prefs.subColor || "#ffffff") === color
-                                }
-                                onClick={() =>
-                                  updatePrefs({ ...prefs, subColor: color })
-                                }
-                              >
-                                {name}
-                              </button>
-                            ))}
-                          </div>
-                          <div className="sub-size-setting">
-                            <span>Bg</span>
-                            {[
-                              ["transparent", "None"],
-                              ["rgba(0, 0, 0, 0.72)", "Dim"],
-                              ["rgba(0, 0, 0, 0.96)", "Solid"],
-                            ].map(([bg, name]) => (
-                              <button
-                                key={bg}
-                                type="button"
-                                aria-pressed={
-                                  (prefs.subBg || "rgba(0, 0, 0, 0.72)") === bg
-                                }
-                                onClick={() =>
-                                  updatePrefs({ ...prefs, subBg: bg })
-                                }
-                              >
-                                {name}
-                              </button>
-                            ))}
-                          </div>
-                        </>
-                      )}
-                      <div className="sub-size-setting">
-                        <span>Timing</span>
-                        <button
-                          type="button"
-                          onClick={() =>
-                            setSubOffset((o) =>
-                              Math.max(-5, Math.round((o - 0.25) * 100) / 100),
-                            )
-                          }
-                        >
-                          −
-                        </button>
-                        <small>
-                          {subOffset > 0 ? "+" : ""}
-                          {subOffset.toFixed(2)}s
-                        </small>
-                        <button
-                          type="button"
-                          onClick={() =>
-                            setSubOffset((o) =>
-                              Math.min(5, Math.round((o + 0.25) * 100) / 100),
-                            )
-                          }
-                        >
-                          +
-                        </button>
-                        {subOffset !== 0 && (
-                          <button type="button" onClick={() => setSubOffset(0)}>
-                            Reset
+                      <Icon size={22} />
+                    </Tooltip>
+                    {open && (
+                      <div className="tracks" role="group" aria-label={label}>
+                        <header>
+                          <Icon size={17} />
+                          {label}
+                        </header>
+                        <small className="track-scope-note">{item.SeriesId ? "Applies to the entire show" : "Applies to this title"}</small>
+                        {!options.length && <small>No tracks available</small>}
+                        {options.map(([value, name]) => (
+                          <button
+                            key={value}
+                            data-value={value}
+                            aria-pressed={value === current}
+                            onClick={(e) => {
+                              e.currentTarget
+                                .closest(".track-picker")
+                                .firstElementChild.focus();
+                              menu(false);
+                              select("audio", value);
+                            }}
+                          >
+                            <span>{name}</span>
+                            {value === current && <Check size={17} />}
                           </button>
-                        )}
+                        ))}
+                        <div className="sub-size-setting sub-setting-footer">
+                          <span>Delay</span>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setAudioDelay((d) => Math.max(0, d - 50))
+                            }
+                          >
+                            −
+                          </button>
+                          <small>{audioDelay} ms</small>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setAudioDelay((d) => Math.min(2000, d + 50))
+                            }
+                          >
+                            +
+                          </button>
+                          {audioDelay > 0 && (
+                            <button
+                              type="button"
+                              onClick={() => setAudioDelay(0)}
+                            >
+                              Reset
+                            </button>
+                          )}
+                        </div>
                       </div>
-                    </div>
-                  )}
-                </div>
-              );
-            })()}
+                    )}
+                  </div>
+                );
+              })()}
+            {menus.sub &&
+              (() => {
+                const [label, Icon, current, options] = menus.sub;
+                const open = settings === "sub" || settings === "sub-style";
+                const customizing = settings === "sub-style";
+                return (
+                  <div
+                    className="track-picker"
+                    key="sub"
+                    onBlur={(e) => {
+                      if (open && !e.currentTarget.contains(e.relatedTarget))
+                        menu(false);
+                    }}
+                  >
+                    <Tooltip
+                      title={label}
+                      aria-label={label}
+                      aria-expanded={open}
+                      onClick={() => menu(open ? false : "sub")}
+                    >
+                      <Icon size={22} />
+                    </Tooltip>
+                    {open && !customizing && (
+                      <div className="tracks" role="group" aria-label={label}>
+                        <header>
+                          <Icon size={17} />
+                          <span>{label}</span>
+                          <button
+                            type="button"
+                            className="tracks-header-action"
+                            aria-label="Subtitle style and timing"
+                            title="Style & timing"
+                            onClick={() => menu("sub-style")}
+                          >
+                            <SlidersHorizontal size={16} />
+                          </button>
+                        </header>
+                        <small className="track-scope-note">{item.SeriesId ? "Applies to the entire show" : "Applies to this title"}</small>
+                        {!options.length && <small>No tracks available</small>}
+                        {options.map(([value, name]) => (
+                          <button
+                            key={value}
+                            data-value={value}
+                            aria-pressed={value === current}
+                            onClick={(e) => {
+                              e.currentTarget
+                                .closest(".track-picker")
+                                .firstElementChild.focus();
+                              menu(false);
+                              select("sub", value);
+                            }}
+                          >
+                            <span>{name}</span>
+                            {value === current && <Check size={17} />}
+                          </button>
+                        ))}
+                      </div>
+                    )}
+                    {open && customizing && (
+                      <div
+                        className="tracks"
+                        role="group"
+                        aria-label="Subtitle style and timing"
+                      >
+                        <header>
+                          <button
+                            type="button"
+                            className="tracks-back"
+                            aria-label="Back to subtitles"
+                            onClick={() => menu("sub")}
+                          >
+                            <ArrowLeft size={16} />
+                          </button>
+                          <SlidersHorizontal size={16} />
+                          Style &amp; timing
+                        </header>
+                        {updatePrefs && (
+                          <>
+                            <div className="sub-size-setting">
+                              <span>Size</span>
+                              {[
+                                ["0.9em", "S"],
+                                ["1.1em", "M"],
+                                ["1.35em", "L"],
+                                ["1.6em", "XL"],
+                              ].map(([size, name]) => (
+                                <button
+                                  key={size}
+                                  type="button"
+                                  aria-pressed={
+                                    (prefs.subSize || "1.1em") === size
+                                  }
+                                  onClick={() =>
+                                    updatePrefs({ ...prefs, subSize: size })
+                                  }
+                                >
+                                  {name}
+                                </button>
+                              ))}
+                            </div>
+                            <div className="sub-size-setting">
+                              <span>Color</span>
+                              {[
+                                ["#ffffff", "White"],
+                                ["#fde047", "Yellow"],
+                                ["#67e8f9", "Cyan"],
+                              ].map(([color, name]) => (
+                                <button
+                                  key={color}
+                                  type="button"
+                                  aria-pressed={
+                                    (prefs.subColor || "#ffffff") === color
+                                  }
+                                  onClick={() =>
+                                    updatePrefs({ ...prefs, subColor: color })
+                                  }
+                                >
+                                  {name}
+                                </button>
+                              ))}
+                            </div>
+                            <div className="sub-size-setting">
+                              <span>Bg</span>
+                              {[
+                                ["transparent", "None"],
+                                ["rgba(0, 0, 0, 0.72)", "Dim"],
+                                ["rgba(0, 0, 0, 0.96)", "Solid"],
+                              ].map(([bg, name]) => (
+                                <button
+                                  key={bg}
+                                  type="button"
+                                  aria-pressed={
+                                    (prefs.subBg || "rgba(0, 0, 0, 0.72)") ===
+                                    bg
+                                  }
+                                  onClick={() =>
+                                    updatePrefs({ ...prefs, subBg: bg })
+                                  }
+                                >
+                                  {name}
+                                </button>
+                              ))}
+                            </div>
+                          </>
+                        )}
+                        <div className="sub-size-setting">
+                          <span>Timing</span>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setSubOffset((o) =>
+                                Math.max(
+                                  -5,
+                                  Math.round((o - 0.25) * 100) / 100,
+                                ),
+                              )
+                            }
+                          >
+                            −
+                          </button>
+                          <small>
+                            {subOffset > 0 ? "+" : ""}
+                            {subOffset.toFixed(2)}s
+                          </small>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setSubOffset((o) =>
+                                Math.min(5, Math.round((o + 0.25) * 100) / 100),
+                              )
+                            }
+                          >
+                            +
+                          </button>
+                          {subOffset !== 0 && (
+                            <button
+                              type="button"
+                              onClick={() => setSubOffset(0)}
+                            >
+                              Reset
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                );
+              })()}
             {(() => {
               const extraKeys = Object.keys(menus).filter(
                 (k) => k !== "sub" && k !== "audio",
@@ -1412,7 +1436,11 @@ export default function Player({
                     aria-expanded={open}
                     onClick={() => menu(open ? false : "more")}
                   >
-                    {boost ? <strong>2x</strong> : <SlidersHorizontal size={22} />}
+                    {boost ? (
+                      <strong>2x</strong>
+                    ) : (
+                      <SlidersHorizontal size={22} />
+                    )}
                   </Tooltip>
                   {open && !activeSub && (
                     <div className="tracks" role="group" aria-label="Settings">
@@ -1485,102 +1513,107 @@ export default function Player({
                       )}
                     </div>
                   )}
-                  {open && activeSub && (() => {
-                    const key = settings;
-                    const [label, Icon, current, options] = activeSub;
-                    return (
-                      <div className="tracks" role="group" aria-label={label}>
-                        <header>
-                          <button
-                            type="button"
-                            className="tracks-back"
-                            aria-label="Back to settings"
-                            onClick={() => menu("more")}
-                          >
-                            <ArrowLeft size={16} />
-                          </button>
-                          <Icon size={17} />
-                          {label}
-                        </header>
-                        {key === "fit" && (
-                          <div className="zoom-setting">
-                            <label>
-                              Custom zoom {Math.round(zoom * 100)}%
-                              <input
-                                aria-label="Custom zoom"
-                                type="range"
-                                min="1"
-                                max="2"
-                                step=".01"
-                                value={zoom}
-                                onChange={(e) => setZoom(+e.target.value)}
-                              />
-                            </label>
-                            <button onClick={() => setZoom(1)}>
-                              Reset zoom
+                  {open &&
+                    activeSub &&
+                    (() => {
+                      const key = settings;
+                      const [label, Icon, current, options] = activeSub;
+                      return (
+                        <div className="tracks" role="group" aria-label={label}>
+                          <header>
+                            <button
+                              type="button"
+                              className="tracks-back"
+                              aria-label="Back to settings"
+                              onClick={() => menu("more")}
+                            >
+                              <ArrowLeft size={16} />
                             </button>
-                          </div>
-                        )}
-                        {!options.length && <small>No tracks available</small>}
-                        {options.map(([value, name]) => (
-                          <button
-                            key={value}
-                            data-value={value}
-                            aria-pressed={value === current}
-                            onClick={(e) => {
-                              e.currentTarget
-                                .closest(".track-picker")
-                                .firstElementChild.focus();
-                              menu(false);
-                              if (key === "fit") setZoom(1);
-                              if (value === current) return;
-                              if (key === "fit") setFit(value);
-                              else if (key === "version") {
-                                saveStreamPrefs(user.Id, item.Id, {
-                                  mediaSourceId: value,
-                                  audio: undefined,
-                                  sub: undefined,
-                                });
-                                choose({
-                                  ...choice,
-                                  mediaSourceId: value,
-                                  audio: undefined,
-                                  sub: undefined,
-                                  force: false,
-                                });
-                              } else if (key === "chapters") {
-                                const ch = chapters[value];
-                                if (ch) jump(ch.StartPositionTicks / T);
-                              } else if (key === "speed") {
-                                pace(value);
-                                video.current.playbackRate = value;
-                              } else select(key, value);
-                            }}
-                          >
-                            {key === "chapters" && (
-                              <img
-                                className="chapter-thumb"
-                                src={
-                                  "/jf/Items/" +
-                                  item.Id +
-                                  "/Images/Chapter/" +
-                                  value +
-                                  "?maxWidth=160"
-                                }
-                                alt=""
-                                loading="lazy"
-                                onError={(ev) => {
-                                  ev.currentTarget.hidden = true;
-                                }}
-                              />
-                            )}
-                            <span>{name}</span>
-                            {value === current && <Check size={17} />}
-                          </button>
-                        ))}
-                      </div>
-                    );
-                  })()}
+                            <Icon size={17} />
+                            {label}
+                          </header>
+                          {key === "fit" && (
+                            <div className="zoom-setting">
+                              <label>
+                                Custom zoom {Math.round(zoom * 100)}%
+                                <input
+                                  aria-label="Custom zoom"
+                                  type="range"
+                                  min="1"
+                                  max="2"
+                                  step=".01"
+                                  value={zoom}
+                                  onChange={(e) => setZoom(+e.target.value)}
+                                />
+                              </label>
+                              <button onClick={() => setZoom(1)}>
+                                Reset zoom
+                              </button>
+                            </div>
+                          )}
+                          {!options.length && (
+                            <small>No tracks available</small>
+                          )}
+                          {options.map(([value, name]) => (
+                            <button
+                              key={value}
+                              data-value={value}
+                              aria-pressed={value === current}
+                              onClick={(e) => {
+                                e.currentTarget
+                                  .closest(".track-picker")
+                                  .firstElementChild.focus();
+                                menu(false);
+                                if (key === "fit") setZoom(1);
+                                if (value === current) return;
+                                if (key === "fit") setFit(value);
+                                else if (key === "version") {
+                                  saveStreamPrefs(user.Id, item.Id, { mediaSourceId: value });
+                                  const source = info?.sources?.find(s => s.Id === value) || sources.find(s => s.Id === value);
+                                  const prepared = source ? prepareSource(source, item, prefs, userConfig || user.Configuration || {}) : undefined;
+                                  choose({
+                                    ...choice, ...prepared,
+                                    mediaSourceId: value,
+                                    audio: prepared?.audio,
+                                    sub: prepared?.sub,
+                                    prepared,
+                                    selectionPrefs: prefs,
+                                    force: false,
+                                    reconcile: 0,
+                                  });
+                                } else if (key === "chapters") {
+                                  const ch = chapters[value];
+                                  if (ch) jump(ch.StartPositionTicks / T);
+                                } else if (key === "speed") {
+                                  pace(value);
+                                  video.current.playbackRate = value;
+                                } else select(key, value);
+                              }}
+                            >
+                              {key === "chapters" && (
+                                <img
+                                  className="chapter-thumb"
+                                  src={
+                                    "/jf/Items/" +
+                                    item.Id +
+                                    "/Images/Chapter/" +
+                                    value +
+                                    "?maxWidth=160"
+                                  }
+                                  alt=""
+                                  loading="lazy"
+                                  onError={(ev) => {
+                                    ev.currentTarget.hidden = true;
+                                  }}
+                                />
+                              )}
+                              <span>{name}</span>
+                              {value === current && <Check size={17} />}
+                            </button>
+                          ))}
+                        </div>
+                      );
+                    })()}
                 </div>
               );
             })()}
