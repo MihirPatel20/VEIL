@@ -2,13 +2,14 @@ import { useEffect, useState } from "react";
 import Hls from "hls.js";
 import { api, T, params } from "../services/api.js";
 import { device, textTrack } from "./deviceProfile.js";
-import { loadStreamPrefs } from "./streamPrefs.js";
+import { loadStreamPrefs, matchLanguageStream } from "./streamPrefs.js";
 
 // A change in stream selection starts a new session. UI updates must not restart playback.
 export function usePlaybackSession({
   video,
   item,
   user,
+  userConfig,
   prefs,
   gate,
   leaving,
@@ -172,7 +173,7 @@ export function usePlaybackSession({
         nonDefaultAudio =
           choice.audio != null &&
           info?.audios?.length > 0 &&
-          choice.audio !== (info.defaultAudio ?? info.audios[0].Index),
+          choice.audio !== info.audios[0].Index,
         force =
           choice.force ||
           nonDefaultAudio ||
@@ -216,7 +217,17 @@ export function usePlaybackSession({
       const streams = source.MediaStreams || [],
         audios = streams.filter((x) => x.Type === "Audio"),
         subs = streams.filter((x) => x.Type === "Subtitle");
-      const defaultAudio = source.DefaultAudioStreamIndex ?? audios[0]?.Index;
+      const cfg = userConfig || user.Configuration || {};
+      const prefAudio = matchLanguageStream(
+        audios,
+        cfg.AudioLanguagePreference,
+      );
+      const prefSub =
+        cfg.SubtitleMode !== "None"
+          ? matchLanguageStream(subs, cfg.SubtitleLanguagePreference)
+          : null;
+      const defaultAudio =
+        prefAudio?.Index ?? source.DefaultAudioStreamIndex ?? audios[0]?.Index;
       audio =
         choice.audio != null && audios.some((t) => t.Index === choice.audio)
           ? choice.audio
@@ -226,15 +237,24 @@ export function usePlaybackSession({
           ? -1
           : choice.sub != null && subs.some((t) => t.Index === choice.sub)
             ? choice.sub
-            : (source.DefaultSubtitleStreamIndex ?? -1);
+            : prefs.subs
+              ? (prefSub?.Index ?? source.DefaultSubtitleStreamIndex ?? -1)
+              : -1;
       const selected = subs.find((t) => t.Index === sub);
+      const nonFirstAudio =
+        audios.length > 1 && audio != null && audio !== audios[0].Index;
       const direct =
         source.SupportsDirectPlay &&
         !force &&
         (!source.Bitrate || source.Bitrate <= rate) &&
         (!selected || textTrack(selected)) &&
-        (!audios.length || audio === audios[0].Index);
-      if (!direct && !source.TranscodingUrl && !choice.force) {
+        !nonFirstAudio;
+      // HTML5 <video> always plays track 0 on DirectPlay, so re-request with
+      // force=true to lock Jellyfin's HLS transcode to the chosen non-first audio track.
+      if (
+        (nonFirstAudio && !force) ||
+        (!direct && !source.TranscodingUrl && !choice.force)
+      ) {
         choose({ ...choice, audio, sub, force: true });
         return;
       }

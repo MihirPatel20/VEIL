@@ -14,7 +14,11 @@ import {
 } from "lucide-react";
 import { api, art, fields, title, position, clock } from "../services/api.js";
 import { BITRATES_MBPS } from "../player/bitrates.js";
-import { loadStreamPrefs, saveStreamPrefs } from "../player/streamPrefs.js";
+import {
+  loadStreamPrefs,
+  saveStreamPrefs,
+  matchLanguageStream,
+} from "../player/streamPrefs.js";
 import { useSession } from "../app/session.js";
 import { go, itemPath } from "../app/navigation.js";
 import { useData } from "../hooks/useData.jsx";
@@ -133,7 +137,7 @@ function Episodes({ series }) {
     </section>
   );
 }
-function PlaybackPrefs({ target, user, prefs, update }) {
+function PlaybackPrefs({ target, user, userConfig, prefs, update }) {
   const sources = target?.MediaSources || [];
   const [picked, setPicked] = useState(() =>
     loadStreamPrefs(user.Id, target?.Id),
@@ -149,17 +153,26 @@ function PlaybackPrefs({ target, user, prefs, update }) {
   const streams = activeSource?.MediaStreams || target?.MediaStreams || [];
   const audios = streams.filter((s) => s.Type === "Audio");
   const subs = streams.filter((s) => s.Type === "Subtitle");
+  const cfg = userConfig || user.Configuration || {};
+  const prefAudio = matchLanguageStream(audios, cfg.AudioLanguagePreference);
+  const prefSub =
+    cfg.SubtitleMode !== "None"
+      ? matchLanguageStream(subs, cfg.SubtitleLanguagePreference)
+      : null;
 
   const audioVal =
     picked.audio !== undefined && audios.some((t) => t.Index === picked.audio)
       ? picked.audio
-      : (audios.find((t) => t.IsDefault)?.Index ?? audios[0]?.Index ?? "");
+      : (prefAudio?.Index ??
+        audios.find((t) => t.IsDefault)?.Index ??
+        audios[0]?.Index ??
+        "");
   const subVal =
     picked.sub !== undefined &&
     (picked.sub === -1 || subs.some((t) => t.Index === picked.sub))
       ? picked.sub
       : prefs.subs
-        ? (subs.find((t) => t.IsDefault)?.Index ?? -1)
+        ? (prefSub?.Index ?? subs.find((t) => t.IsDefault)?.Index ?? -1)
         : -1;
 
   function chooseTrack(key, raw) {
@@ -244,7 +257,8 @@ function PlaybackPrefs({ target, user, prefs, update }) {
 }
 
 function Details({ id }) {
-  const { user, patch, change, play, download, prefs, update } = useSession();
+  const { user, userConfig, patch, change, play, download, prefs, update } =
+    useSession();
   const [data, wait] = useData(async () => {
     const q = { userId: user.Id },
       detailFields = fields + ",MediaSources,People,Chapters",
@@ -346,6 +360,7 @@ function Details({ id }) {
               key={target.Id}
               target={target}
               user={user}
+              userConfig={userConfig}
               prefs={prefs}
               update={update}
             />

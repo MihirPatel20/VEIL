@@ -23,12 +23,24 @@ function Shell({ user, logout }) {
     [prefs, save] = useState(() =>
       loadStored(key, { rotate: true, autoplay: true, subs: true, rate: 0 }),
     ),
-    [downloads, remember] = useState(() => loadStored(key + "-downloads", []));
+    [downloads, remember] = useState(() => loadStored(key + "-downloads", [])),
+    [userConfig, setUserConfig] = useState(() => user.Configuration || null);
   const pending = useRef(new Set());
   const displayPrefsRef = useRef(null);
   const dirtyKeysRef = useRef(new Set());
   const [route, rawId] = path.split("/");
   const id = /^[a-zA-Z0-9_-]+$/.test(rawId || "") ? rawId : undefined;
+  useEffect(() => {
+    let active = true;
+    api("/Users/Me")
+      .then((me) => {
+        if (active && me?.Configuration) setUserConfig(me.Configuration);
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [user.Id]);
   useEffect(() => {
     let active = true;
     dirtyKeysRef.current = new Set();
@@ -177,6 +189,8 @@ function Shell({ user, logout }) {
         download,
         downloads,
         tell,
+        userConfig,
+        setUserConfig,
       }}
     >
       <div className="veil-app-shell" inert={!!playing}>
@@ -222,6 +236,7 @@ function Shell({ user, logout }) {
           key={playing.item.Id}
           {...playing}
           user={user}
+          userConfig={userConfig}
           prefs={prefs}
           updatePrefs={updatePrefs}
           close={close}

@@ -40,6 +40,7 @@ import { api, clock, position, title, T } from "../services/api.js";
 export default function Player({
   item,
   user,
+  userConfig,
   prefs,
   updatePrefs,
   restart,
@@ -81,6 +82,7 @@ export default function Player({
     video,
     item,
     user,
+    userConfig,
     prefs,
     gate,
     leaving,

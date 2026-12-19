@@ -10,7 +10,8 @@ import PageHeader, { pageCategory } from "../components/PageHeader.jsx";
 import { Libraries } from "../components/MediaList.jsx";
 
 function ServerLanguagePrefs({ user }) {
-  const [cfg, setCfg] = useState(() => user.Configuration || null);
+  const { userConfig, setUserConfig } = useSession();
+  const [cfg, setCfg] = useState(() => userConfig || user.Configuration || null);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [status, setStatus] = useState("");
@@ -22,6 +23,7 @@ function ServerLanguagePrefs({ user }) {
       .then((me) => {
         if (!controller.signal.aborted && me?.Configuration) {
           setCfg(me.Configuration);
+          setUserConfig?.(me.Configuration);
         }
       })
       .catch(() => {})
@@ -46,6 +48,7 @@ function ServerLanguagePrefs({ user }) {
     setStatus("Saving…");
     try {
       await api("/Users/Configuration", { userId: user.Id }, "POST", next);
+      setUserConfig?.(next);
       setStatus("Saved to Jellyfin profile");
     } catch {
       setCfg(cfg);
