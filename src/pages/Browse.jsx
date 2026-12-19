@@ -1,3 +1,5 @@
+import { Tooltip } from "../components/Tooltip.jsx";
+import { Dropdown } from "../components/Dropdown.jsx";
 import { useEffect, useRef, useState } from "react";
 import {
   Search,
@@ -32,6 +34,8 @@ function Browse({ route, id }) {
     [term, search] = useState(""),
     [kind, setKind] = useState(""),
     [sort, order] = useState("SortName"),
+    [expanded, expand] = useState(false),
+    [studio, setStudio] = useState(""),
     [genre, setGenre] = useState(""),
     [year, setYear] = useState(""),
     [rating, setRating] = useState(""),
@@ -149,24 +153,28 @@ function Browse({ route, id }) {
     return () => document.removeEventListener("pointerdown", dismiss);
   }, [searchOpen]);
   const [facets] = useData(async () => {
-    if (!["movies", "tv", "library"].includes(route)) return null;
+    if (!["movies", "tv", "library", "search"].includes(route)) return null;
     if (route === "library" && !lib) return null;
     const facetParams = {
       userId: user.Id,
       includeItemTypes:
-        route === "movies" || (route === "library" && lib?.CollectionType === "movies")
+        route === "movies" ||
+        (route === "library" && lib?.CollectionType === "movies")
           ? "Movie"
-          : route === "tv" || (route === "library" && lib?.CollectionType === "tvshows")
+          : route === "tv" ||
+              (route === "library" && lib?.CollectionType === "tvshows")
             ? "Series"
             : "Movie,Series",
       parentId: route === "library" ? id : undefined,
       recursive: true,
     };
-    const [g, y] = await Promise.all([
+    const [g, studios, y] = await Promise.all([
       api("/Genres", facetParams).catch(() => ({ Items: [] })),
+      api("/Studios", facetParams).catch(() => ({ Items: [] })),
       api("/Years", facetParams).catch(() => ({ Items: [] })),
     ]);
     return {
+      studios: studios?.Items || [],
       genres: (g?.Items || []).map((x) => x.Name).filter(Boolean),
       years: (y?.Items || [])
         .map((x) => x.Name)
@@ -214,6 +222,7 @@ function Browse({ route, id }) {
       includeItemTypes: "Movie,Series",
       recursive: true,
     });
+  if (studio) query.studioIds = studio;
   if (genre) query.genres = genre;
   if (year) query.years = year;
   if (rating) query.officialRatings = rating;
@@ -233,7 +242,7 @@ function Browse({ route, id }) {
       tell?.("Could not pick a random title.");
     }
   }
-  const showFacets = ["movies", "tv", "library"].includes(route);
+  const showFacets = ["movies", "tv", "library", "search"].includes(route);
   const alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZ".split("");
   if (route === "history")
     Object.assign(query, {
@@ -245,7 +254,9 @@ function Browse({ route, id }) {
     <div className={route === "search" ? "page search-page" : "page"}>
       <PageHeader
         category={pageCategory(route)}
-        title={lib.Name || nav.find((x) => x[0] === route)?.[1] || "Watch History"}
+        title={
+          lib.Name || nav.find((x) => x[0] === route)?.[1] || "Watch History"
+        }
       />
       <div className="tools">
         <div
@@ -335,8 +346,18 @@ function Browse({ route, id }) {
           )}
         </div>
         {route !== "history" && <SortPicker value={sort} onChange={order} />}
-        {showFacets && (
-          <button
+        {route === "search" && (
+          <Tooltip
+            className="shuffle-btn"
+            title="Filters"
+            aria-expanded={expanded}
+            onClick={() => expand(!expanded)}
+          >
+            <SlidersHorizontal size={17} />
+          </Tooltip>
+        )}
+        {showFacets && route !== "search" && (
+          <Tooltip
             type="button"
             className="shuffle-btn"
             title="Surprise me"
@@ -344,14 +365,14 @@ function Browse({ route, id }) {
             onClick={surpriseMe}
           >
             <Shuffle size={17} />
-          </button>
+          </Tooltip>
         )}
       </div>
-      {showFacets && (
+      {showFacets && (route !== "search" || expanded) && (
         <>
           <div className="browse-filters" role="group" aria-label="Filters">
             {facets?.genres?.length > 0 && (
-              <select
+              <Dropdown
                 aria-label="Filter by genre"
                 value={genre}
                 onChange={(e) => setGenre(e.target.value)}
@@ -362,10 +383,24 @@ function Browse({ route, id }) {
                     {g}
                   </option>
                 ))}
-              </select>
+              </Dropdown>
+            )}
+            {facets?.studios?.length > 0 && (
+              <Dropdown
+                aria-label="Filter by studio"
+                value={studio}
+                onChange={(e) => setStudio(e.target.value)}
+              >
+                <option value="">All studios</option>
+                {facets.studios.map((s) => (
+                  <option value={s.Id} key={s.Id}>
+                    {s.Name}
+                  </option>
+                ))}
+              </Dropdown>
             )}
             {facets?.years?.length > 0 && (
-              <select
+              <Dropdown
                 aria-label="Filter by year"
                 value={year}
                 onChange={(e) => setYear(e.target.value)}
@@ -376,9 +411,9 @@ function Browse({ route, id }) {
                     {y}
                   </option>
                 ))}
-              </select>
+              </Dropdown>
             )}
-            <select
+            <Dropdown
               aria-label="Filter by content rating"
               value={rating}
               onChange={(e) => setRating(e.target.value)}
@@ -400,8 +435,8 @@ function Browse({ route, id }) {
                   {r}
                 </option>
               ))}
-            </select>
-            <select
+            </Dropdown>
+            <Dropdown
               aria-label="Filter by watched status"
               value={watched}
               onChange={(e) => setWatched(e.target.value)}
@@ -409,12 +444,13 @@ function Browse({ route, id }) {
               <option value="">All status</option>
               <option value="IsUnplayed">Unwatched</option>
               <option value="IsPlayed">Watched</option>
-            </select>
-            {(genre || year || rating || watched || letter) && (
+            </Dropdown>
+            {(studio || genre || year || rating || watched || letter) && (
               <button
                 type="button"
                 className="clear-filters"
                 onClick={() => {
+                  setStudio("");
                   setGenre("");
                   setYear("");
                   setRating("");
@@ -461,7 +497,9 @@ function Browse({ route, id }) {
           ))}
         </div>
       )}
-      {route === "search" && !term ? (
+      {route === "search" &&
+      !term &&
+      !(genre || studio || year || watched || rating || letter || kind) ? (
         recentlyOpened.length > 0 ? (
           <section className="recently-opened" aria-label="Recently opened">
             <h2>Recently opened</h2>

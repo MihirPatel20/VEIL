@@ -1,4 +1,6 @@
+import { Dropdown } from "../components/Dropdown.jsx";
 import { useEffect, useState } from "react";
+import { homeRows, rowOrder } from "./Home.jsx";
 import { BITRATES_MBPS } from "../player/bitrates.js";
 import { Download, Settings, History, LogOut } from "lucide-react";
 import { api } from "../services/api.js";
@@ -11,7 +13,9 @@ import { Libraries } from "../components/MediaList.jsx";
 
 function ServerLanguagePrefs({ user }) {
   const { userConfig, setUserConfig } = useSession();
-  const [cfg, setCfg] = useState(() => userConfig || user.Configuration || null);
+  const [cfg, setCfg] = useState(
+    () => userConfig || user.Configuration || null,
+  );
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [status, setStatus] = useState("");
@@ -76,9 +80,9 @@ function ServerLanguagePrefs({ user }) {
     <>
       <label className="setting">
         Preferred audio language
-        <select
+        <Dropdown
           disabled={disabled}
-          value={audioLang}
+          aria-label="Preferred audio language" value={audioLang}
           onChange={(e) => save({ AudioLanguagePreference: e.target.value })}
         >
           {langs.map(([code, label]) => (
@@ -86,13 +90,13 @@ function ServerLanguagePrefs({ user }) {
               {label}
             </option>
           ))}
-        </select>
+        </Dropdown>
       </label>
       <label className="setting">
         Preferred subtitle language
-        <select
+        <Dropdown
           disabled={disabled}
-          value={subLang}
+          aria-label="Preferred subtitle language" value={subLang}
           onChange={(e) => save({ SubtitleLanguagePreference: e.target.value })}
         >
           {langs.map(([code, label]) => (
@@ -100,13 +104,13 @@ function ServerLanguagePrefs({ user }) {
               {label}
             </option>
           ))}
-        </select>
+        </Dropdown>
       </label>
       <label className="setting">
         Subtitle mode
-        <select
+        <Dropdown
           disabled={disabled}
-          value={subMode}
+          aria-label="Subtitle mode" value={subMode}
           onChange={(e) => save({ SubtitleMode: e.target.value })}
         >
           <option value="Default">Default</option>
@@ -114,7 +118,7 @@ function ServerLanguagePrefs({ user }) {
           <option value="OnlyForced">Only forced</option>
           <option value="Smart">Smart</option>
           <option value="None">None</option>
-        </select>
+        </Dropdown>
       </label>
       <label className="setting">
         Play default audio track
@@ -123,7 +127,9 @@ function ServerLanguagePrefs({ user }) {
           disabled={disabled}
           checked={cfg?.PlayDefaultAudioTrack !== false}
           onChange={() =>
-            save({ PlayDefaultAudioTrack: cfg?.PlayDefaultAudioTrack === false })
+            save({
+              PlayDefaultAudioTrack: cfg?.PlayDefaultAudioTrack === false,
+            })
           }
         />
       </label>
@@ -159,6 +165,66 @@ function ServerLanguagePrefs({ user }) {
   );
 }
 
+function PasswordEditor({ user }) {
+  const [msg, say] = useState(""),
+    [saving, set] = useState(false);
+  async function submit(e) {
+    e.preventDefault();
+    const form = e.currentTarget;
+    const { current, next, again } = Object.fromEntries(new FormData(form));
+    if (next !== again) return say("The new passwords do not match.");
+    set(true);
+    say("");
+    try {
+      await api("/veil/password", {}, "POST", {
+        current,
+        next,
+        account: user.Id,
+      });
+      form.reset();
+      say("Password updated.");
+    } catch (e) {
+      say(e.message);
+    } finally {
+      set(false);
+    }
+  }
+  return (
+    <details>
+      <summary>Change password</summary>
+      <form onSubmit={submit}>
+        <label>
+          Current password
+          <input
+            type="password"
+            name="current"
+            autoComplete="current-password"
+          />
+        </label>
+        <label>
+          New password
+          <input
+            type="password"
+            name="next"
+            autoComplete="new-password"
+            required
+          />
+        </label>
+        <label>
+          Repeat new password
+          <input
+            type="password"
+            name="again"
+            autoComplete="new-password"
+            required
+          />
+        </label>
+        <button disabled={saving}>Update password</button>
+        {msg && <p role="status">{msg}</p>}
+      </form>
+    </details>
+  );
+}
 function Preferences({ route, logout }) {
   const { user, prefs, update, downloads, download } = useSession();
   const [views, wait] = useData(
@@ -294,8 +360,8 @@ function Preferences({ route, logout }) {
               </label>
               <label className="setting">
                 Streaming bitrate
-                <select
-                  value={prefs.rate}
+                <Dropdown
+                  aria-label="Streaming bitrate" value={prefs.rate}
                   onChange={(e) =>
                     update({ ...prefs, rate: Number(e.target.value) })
                   }
@@ -305,12 +371,43 @@ function Preferences({ route, logout }) {
                       {n ? n + " Mbps" : "Original preferred"}
                     </option>
                   ))}
-                </select>
+                </Dropdown>
               </label>
+              <h2>Home order</h2>
+              {rowOrder(prefs.homeOrder).map((key, n, order) => {
+                function move(delta) {
+                  const copy = order.slice();
+                  copy.splice(n, 1);
+                  copy.splice(n + delta, 0, key);
+                  update({ ...prefs, homeOrder: copy });
+                }
+                return (
+                  <div key={key} className="home-order">
+                    <span>{homeRows[key]}</span>
+                    <button
+                      disabled={!n}
+                      aria-label={"Move " + homeRows[key] + " up"}
+                      onClick={() => move(-1)}
+                    >
+                      ↑
+                    </button>
+                    <button
+                      disabled={n === order.length - 1}
+                      aria-label={"Move " + homeRows[key] + " down"}
+                      onClick={() => move(1)}
+                    >
+                      ↓
+                    </button>
+                  </div>
+                );
+              })}
               <ServerLanguagePrefs user={user} />
             </>
           ) : (
             <>
+              {user.Policy?.EnableUserPreferenceAccess !== false && (
+                <PasswordEditor user={user} />
+              )}
               <button onClick={() => go("history")}>
                 <History />
                 Watch history

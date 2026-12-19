@@ -1,3 +1,4 @@
+import { Dropdown } from "./Dropdown.jsx";
 import { requestJson } from "../services/api.js";
 import {
   CircleUserRound,
@@ -70,12 +71,250 @@ function WebLink({ url, children }) {
     </a>
   );
 }
+function PolicyEditor({ row, user, back }) {
+  const [initial, wait] = useRequest(
+    "permissions?id=" + encodeURIComponent(row.id),
+  );
+  const [draft, change] = useState(null),
+    [saving, setSaving] = useState(false),
+    [error, fail] = useState("");
+  if (!initial) return wait;
+  const d = draft || initial;
+  async function save() {
+    if (!confirm("Apply access changes to " + row.title + "?")) return;
+    setSaving(true);
+    try {
+      await request("permissions", {
+        account: user.Id,
+        id: row.id,
+        rev: d.rev,
+        flags: d.flags,
+        enabled: d.enabled,
+      });
+      back();
+    } catch (e) {
+      fail(e.message);
+      setSaving(false);
+    }
+  }
+  return (
+    <>
+      <h3>{row.title}</h3>
+      {Object.keys(d.flags).map((k) => (
+        <label className="setting" key={k}>
+          {k.replace(/^Enable/, "").replace(/[A-Z]/g, (c) => " " + c)}
+          <input
+            type="checkbox"
+            disabled={saving}
+            checked={d.flags[k]}
+            onChange={() =>
+              change({ ...d, flags: { ...d.flags, [k]: !d.flags[k] } })
+            }
+          />
+        </label>
+      ))}
+      {!d.flags.EnableAllFolders &&
+        d.folders.map((f) => (
+          <label className="setting" key={f.id}>
+            {f.name}
+            <input
+              type="checkbox"
+              disabled={saving}
+              checked={d.enabled.includes(f.id)}
+              onChange={(e) =>
+                change({
+                  ...d,
+                  enabled: e.target.checked
+                    ? [...d.enabled, f.id]
+                    : d.enabled.filter((x) => x !== f.id),
+                })
+              }
+            />
+          </label>
+        ))}
+      {error && <p role="alert">{error}</p>}
+      <div className="list-actions">
+        <button disabled={saving || !draft} onClick={save}>
+          Save permissions
+        </button>
+        <button disabled={saving} onClick={back}>
+          Back
+        </button>
+      </div>
+    </>
+  );
+}
+function Inventory({ user }) {
+  const [editor, edit] = useState(null),
+    [msg, say] = useState(""),
+    [saving, setSaving] = useState(false);
+  async function submit(action, payload, question) {
+    if (saving || !confirm(question)) return false;
+    setSaving(true);
+    say("");
+    try {
+      await request(action, { account: user.Id, ...payload });
+      say(
+        action === "library"
+          ? "Library added. Run Scan Libraries to index the files."
+          : "Saved.",
+      );
+      refresh();
+      return true;
+    } catch (e) {
+      say(e.message);
+      return false;
+    } finally {
+      setSaving(false);
+    }
+  }
+  const [section, select] = useState("users");
+  const [rows, wait, refresh] = useRequest("inventory?section=" + section);
+  if (editor)
+    return (
+      <PolicyEditor
+        row={editor}
+        user={user}
+        back={() => {
+          edit(null);
+          refresh();
+        }}
+      />
+    );
+  return (
+    <details>
+      <summary>Server inventory</summary>
+      <div className="list-actions">
+        <Dropdown
+          aria-label="Server section"
+          value={section}
+          disabled={saving}
+          onChange={(e) => {
+            say("");
+            select(e.target.value);
+          }}
+        >
+          {["users", "devices", "libraries", "plugins", "activity", "logs"].map(
+            (x) => (
+              <option key={x} value={x}>
+                {x}
+              </option>
+            ),
+          )}
+        </Dropdown>
+        <button onClick={refresh}>Refresh section</button>
+      </div>
+      {["users", "libraries"].includes(section) && (
+        <form
+          key={section}
+          onSubmit={(e) => {
+            e.preventDefault();
+            const form = e.currentTarget,
+              fields = Object.fromEntries(new FormData(form));
+            submit(
+              section === "users" ? "create-user" : "library",
+              fields,
+              "Create " + fields.name + " on this server?",
+            ).then((ok) => {
+              if (ok) form.reset();
+            });
+          }}
+        >
+          <label>
+            Name
+            <input name="name" maxLength="100" required />
+          </label>
+          {section === "users" ? (
+            <label>
+              Initial password
+              <input
+                type="password"
+                autoComplete="new-password"
+                name="password"
+                required
+              />
+            </label>
+          ) : (
+            <>
+              <label>
+                Library type
+                <Dropdown name="kind" aria-label="Library type">
+                  {[
+                    "movies",
+                    "tvshows",
+                    "music",
+                    "books",
+                    "homevideos",
+                    "musicvideos",
+                  ].map((k) => (
+                    <option key={k}>{k}</option>
+                  ))}
+                </Dropdown>
+              </label>
+              <label>
+                Folder on the Jellyfin server
+                <input name="path" required />
+              </label>
+            </>
+          )}
+          <button disabled={saving}>
+            {section === "users" ? "Create user" : "Add library"}
+          </button>
+        </form>
+      )}
+      {msg && <p role="status">{msg}</p>}
+      {!rows ? (
+        wait
+      ) : rows.length ? (
+        rows.map((r, i) => (
+          <div className="ae-row" key={i}>
+            <div>
+              {r.title}
+              <br />
+              <small>{r.detail}</small>
+            </div>
+            {section === "users" && r.id && (
+              <button onClick={() => edit(r)}>Permissions</button>
+            )}
+            {section === "libraries" &&
+              r.id &&
+              typeof r.monitor === "boolean" && (
+                <button
+                  disabled={saving}
+                  onClick={() =>
+                    submit(
+                      "library-options",
+                      { id: r.id, name: r.title, monitor: !r.monitor },
+                      "Change real-time monitoring for " + r.title + "?",
+                    )
+                  }
+                >
+                  {r.monitor ? "Disable monitoring" : "Enable monitoring"}
+                </button>
+              )}
+          </div>
+        ))
+      ) : (
+        <p>No records.</p>
+      )}
+    </details>
+  );
+}
 function Dashboard({ web, user }) {
   const [data, wait, reload] = useRequest("dashboard");
   const [actionMsg, setActionMsg] = useState("");
   const [busyAction, setBusyAction] = useState("");
   const reloadTimer = useRef(null);
   useEffect(() => () => clearTimeout(reloadTimer.current), []);
+  const [live, setLive] = useState(false);
+  useEffect(() => {
+    if (!live || !data || busyAction) return;
+    const timer = setTimeout(() => {
+      if (!document.hidden) reload();
+      else setLive(false);
+    }, 15000);
+    return () => clearTimeout(timer);
+  }, [live, data, busyAction]);
   if (!data) return wait;
   const playing = data.sessions.filter((s) => s.title).length;
   async function trigger(key, endpoint, payload, okText) {
@@ -104,9 +343,7 @@ function Dashboard({ web, user }) {
         <div className="ae-actions">
           <button
             disabled={!!busyAction}
-            onClick={() =>
-              trigger("scan", "scan", {}, "Library scan started")
-            }
+            onClick={() => trigger("scan", "scan", {}, "Library scan started")}
           >
             {busyAction === "scan" ? "Starting…" : "Scan Libraries"}
           </button>
@@ -129,6 +366,10 @@ function Dashboard({ web, user }) {
           </div>
         ))}
       </div>
+      <label className="setting">
+        Refresh every 15 seconds
+        <input type="checkbox" checked={live} onChange={() => setLive(!live)} />
+      </label>
       <h3>Sessions</h3>
       {data.sessions.length === 0 && <p>No connected users.</p>}
       {data.sessions.map((s, i) => (
@@ -145,6 +386,58 @@ function Dashboard({ web, user }) {
               ? (s.paused ? "Paused · " : "Playing · ") + s.title
               : "Idle"}
           </span>
+          {s.remote && s.id && s.owner && (
+            <div className="list-actions">
+              <button
+                disabled={!!busyAction}
+                onClick={() => {
+                  const text = prompt(
+                    "Message for " + s.user + " on " + s.device,
+                  );
+                  if (text?.trim())
+                    trigger(
+                      "message",
+                      "session",
+                      { command: "message", id: s.id, owner: s.owner, text },
+                      "Message sent.",
+                    );
+                }}
+              >
+                Message
+              </button>
+              {s.item && (
+                <button
+                  disabled={!!busyAction}
+                  onClick={() => {
+                    if (
+                      confirm(
+                        "Stop " +
+                          s.title +
+                          " on " +
+                          s.device +
+                          " for " +
+                          s.user +
+                          "?",
+                      )
+                    )
+                      trigger(
+                        "stop",
+                        "session",
+                        {
+                          command: "stop",
+                          id: s.id,
+                          owner: s.owner,
+                          item: s.item,
+                        },
+                        "Stop requested.",
+                      );
+                  }}
+                >
+                  Stop
+                </button>
+              )}
+            </div>
+          )}
         </div>
       ))}
       <details>
@@ -181,6 +474,7 @@ function Dashboard({ web, user }) {
           </div>
         ))}
       </details>
+      <Inventory user={user} />
       <WebLink url={web + "#/dashboard"}>
         Full dashboard in Jellyfin Web
       </WebLink>
@@ -279,10 +573,10 @@ function Editor({ id, user, back, web }) {
   }
   return (
     <>
-      <button disabled={busy} onClick={back}>
+      {back && <button disabled={busy} onClick={back}>
         <ArrowLeft />
         Search results
-      </button>
+      </button>}
       {!entry ? (
         wait
       ) : (
@@ -355,6 +649,14 @@ function Editor({ id, user, back, web }) {
     </>
   );
 }
+export function ItemMetadataDialog({id, user, web, close}) {
+  return (
+    <Panel name="Edit metadata" close={close}>
+      <Editor id={id} user={user} web={web} />
+    </Panel>
+  );
+}
+
 function Metadata({ user, web }) {
   const [q, set] = useState(""),
     [id, open] = useState("");

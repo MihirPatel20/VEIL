@@ -1,0 +1,183 @@
+.list-actions,
+.list-editor,
+.entry,
+.home-order {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  flex-wrap: wrap;
+  margin: 0.8rem 0;
+}
+.list-dialog {
+  width: min(23rem, calc(100vw - 24px));
+  border-radius: 0.9rem;
+}
+.list-dialog header {
+  padding: 0.75rem 1.1rem;
+}
+.list-dialog header h2 {
+  font-size: 1.05rem;
+}
+.list-dialog header button {
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border-radius: 0.45rem;
+}
+.list-dialog header button svg {
+  width: 1rem;
+  height: 1rem;
+}
+.list-dialog-form {
+  display: flex;
+  flex-direction: column;
+  gap: 0.65rem;
+  padding: 0.9rem 1.1rem 1rem;
+}
+.list-dialog-field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  margin: 0;
+}
+.list-dialog-field > span {
+  font-size: 0.75rem;
+  font-weight: 550;
+  color: #a9a4b8;
+  letter-spacing: 0.03em;
+}
+.list-dialog-field .veil-dropdown,
+.list-dialog-field .veil-dropdown-trigger,
+.list-dialog-field input {
+  width: 100%;
+  min-height: 38px;
+  padding: 0.45rem 0.75rem;
+  font-size: 0.88rem;
+  margin: 0;
+}
+.list-dialog-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.5rem;
+  margin-top: 0.35rem;
+}
+.list-dialog-actions button {
+  width: auto;
+  min-height: 36px;
+  margin: 0;
+  padding: 0 1rem;
+  font-size: 0.86rem;
+  border-radius: 0.55rem;
+}
+.list-dialog-actions .primary {
+  width: auto;
+  background: linear-gradient(135deg, #8b5cf6, #6d28d9);
+  border-color: rgba(216, 180, 254, 0.55);
+  color: #fff;
+  font-weight: 600;
+}
+.list-dialog-actions .primary:hover:not(:disabled) {
+  background: linear-gradient(135deg, #9d6fff, #7c3aed);
+}
+.list-editor {
+  width: 100%;
+  margin: 0;
+}
+.list-actions :is(button, input, select),
+.home-order button,
+.entry button,
+.facet-back,
+.quick-login {
+  padding: 0.48rem 0.8rem;
+  font-size: 0.9rem;
+  min-height: 40px;
+  max-width: 100%;
+}
+.list-actions button[aria-pressed="true"],
+.web-entry a,
+.entry a:hover,
+.explore-index a:hover {
+  color: #cfbfff;
+}
+.explore-index {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 13rem), 1fr));
+  gap: 0.7rem;
+}
+.explore-index > div,
+.entry,
+.home-order {
+  padding: 0.55rem 0;
+  border-bottom: 1px solid var(--line);
+  overflow-wrap: anywhere;
+}
+.explore-index small {
+  display: block;
+}
+.entry a,
+.home-order span {
+  flex: 1;
+  min-width: 5rem;
+  overflow-wrap: anywhere;
+}
+.entry button,
+.home-order button {
+  width: 40px;
+  padding: 0.3rem;
+}
+.web-entry,
+.subtitle-search,
+.facet-back,
+.quick-login {
+  margin-block: 1rem;
+}
+.quick-login {
+  width: 100%;
+}
+.quick-code {
+  font-size: 1.8rem;
+  letter-spacing: 0.18em;
+  display: block;
+  margin-block: 1rem;
+}
+.subtitle-search input {
+  width: 6rem;
+}
+.full-photo {
+  display: block;
+  max-width: 100%;
+  max-height: 75vh;
+  object-fit: contain;
+  margin: auto;
+}
+.details audio {
+  width: min(100%, 36rem);
+}
+.browse-filters select {
+  max-width: 100%;
+}
+.search-page .tools .shuffle-btn {
+  flex: none;
+  width: 42px;
+  padding: 0;
+}
+@media (max-width: 700px) {
+  .list-actions,
+  .entry,
+  .home-order {
+    gap: 0.35rem;
+  }
+  .entry button,
+  .home-order button {
+    min-height: 44px;
+    width: 44px;
+  }
+  .browse-filters {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+  }
+  .browse-filters > * {
+    flex: none;
+  }
+}

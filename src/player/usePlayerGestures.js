@@ -102,10 +102,11 @@ export function usePlayerGestures({
     const dx = e.clientX - a.x,
       dy = e.clientY - a.y;
     if (!a.swipe) {
-      if (Math.hypot(dx, dy) < 4) return;
+      if (performance.now() - (a.start || 0) < (a.left ? 400 : 180)) return;
+      if (Math.hypot(dx, dy) < 18) return;
       clearTimeout(a.timer);
       lastTap.current = null;
-      if (Math.abs(dy) < 4 || Math.abs(dy) < Math.abs(dx) * 0.75) {
+      if (Math.abs(dy) < 18 || Math.abs(dy) < Math.abs(dx) * 1.25) {
         a.moved = true;
         return;
       }
@@ -116,11 +117,13 @@ export function usePlayerGestures({
       }
       clearTimeout(meterTimer.current);
       a.swipe = true;
-      a.lastY = a.y;
+      a.lastY = e.clientY;
+      setMeter(a.left ? "Brightness" : "Volume");
+      return;
     }
     // Integrate each movement so reversing at either limit responds immediately.
-    // Both surfaces use the initial touch as the handle: 2 CSS pixels per percent.
-    const delta = (a.lastY - e.clientY) / 200;
+    // Smooth sensitivity: 3.2 CSS pixels per percent.
+    const delta = (a.lastY - e.clientY) / 320;
     if (delta === 0) return;
     a.lastY = e.clientY;
     const key = a.left ? "light" : "volume";
@@ -244,8 +247,6 @@ export function usePlayerGestures({
     };
     press.current = active;
     clearTimeout(meterTimer.current);
-    active.levelHold = true;
-    setMeter(active.left ? "Brightness" : "Volume");
     if (fraction < 0.15 || fraction > 0.85) return;
     active.timer = setTimeout(() => {
       lastTap.current = null;

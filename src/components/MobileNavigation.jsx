@@ -14,7 +14,9 @@ export default function MobileNavigation({
   const drawer = useRef(null);
   const primary = routes.slice(0, 4);
   const secondary = routes.filter(([id]) =>
-    ["collections", "watchlist", "downloads", "sources"].includes(id),
+    ["explore", "collections", "watchlist", "downloads", "sources"].includes(
+      id,
+    ),
   );
   const inDrawer = !primary.some(([key]) => key === route) && route !== "item";
   const close = () => setOpen(false);

@@ -1,18 +1,50 @@
+import { Tooltip } from "../components/Tooltip.jsx";
+import { Dropdown } from "../components/Dropdown.jsx";
+import { createPortal } from "react-dom";
+import { ItemMetadataDialog } from "../components/AccountMenu.jsx";
+import {
+  SaveToList,
+  QueueButtons,
+  MediaPanel,
+  SubtitleSearch,
+  canFindSubtitles,
+} from "./Explore.jsx";
+import "../styles/details.css";
 import { Artwork } from "../components/Artwork.jsx";
 import { Fragment, useEffect, useRef, useState } from "react";
 import {
   Download,
   Play,
   ArrowLeft,
-  Eye,
-  EyeOff,
+  Check,
+  Film,
+  EllipsisVertical,
+  SlidersHorizontal,
+  Video,
+  Copy,
+  Info,
+  Share2,
+  Shield,
+  ExternalLink,
+  Pencil,
   RotateCcw,
   Star,
   AudioLines,
   Captions,
   Signal,
+  Heart,
+  ChevronLeft,
+  ChevronRight,
 } from "lucide-react";
-import { api, art, fields, title, position, clock } from "../services/api.js";
+import {
+  api,
+  art,
+  fields,
+  title,
+  position,
+  clock,
+  T,
+} from "../services/api.js";
 import { BITRATES_MBPS } from "../player/bitrates.js";
 import {
   loadStreamPrefs,
@@ -22,12 +54,7 @@ import {
 import { useSession } from "../app/session.js";
 import { go, itemPath } from "../app/navigation.js";
 import { useData } from "../hooks/useData.jsx";
-import {
-  Backdrop,
-  Meta,
-  Favorite,
-  PlayButton,
-} from "../components/MediaActions.jsx";
+import { Backdrop, Favorite, PlayButton } from "../components/MediaActions.jsx";
 import { Rail, Grid } from "../components/MediaList.jsx";
 
 function formatOverview(text) {
@@ -60,7 +87,10 @@ function Overview({ text }) {
   if (!text) return null;
   return (
     <div className="overview-block">
-      <p ref={ref} className={expanded ? "overview-text" : "overview-text clamped"}>
+      <p
+        ref={ref}
+        className={expanded ? "overview-text" : "overview-text clamped"}
+      >
         {formatOverview(text)}
       </p>
       {(clamped || expanded) && (
@@ -77,9 +107,10 @@ function Overview({ text }) {
   );
 }
 
-function Episodes({ series }) {
+function Episodes({ series, onEpisodes }) {
   const { user, play } = useSession(),
-    [season, set] = useState("");
+    [season, set] = useState(""),
+    [expanded, setExpanded] = useState(false);
   const q = { userId: user.Id };
   const [seasons, wait] = useData(
     () => api("/Shows/" + series.Id + "/Seasons", q),
@@ -90,61 +121,89 @@ function Episodes({ series }) {
     () =>
       selected
         ? api("/Shows/" + series.Id + "/Episodes", {
-          ...q,
-          seasonId: selected,
-          fields,
-        })
+            ...q,
+            seasonId: selected,
+            fields,
+          })
         : null,
     [selected],
   );
+  useEffect(() => {
+    setExpanded(false);
+  }, [selected]);
+  useEffect(() => {
+    onEpisodes?.(eps?.Items || []);
+  }, [eps, onEpisodes]);
   if (!seasons) return wait;
   if (!seasons.Items.length) return <p>No seasons available.</p>;
+  const list = eps?.Items || [];
+  const visible = expanded ? list : list.slice(0, 5);
+  const remaining = list.length - 5;
   return (
     <section>
-      <select
-        aria-label="Season"
-        value={selected}
-        onChange={(e) => set(e.target.value)}
-      >
+      <div className="season-tabs" role="tablist" aria-label="Seasons">
         {seasons.Items.map((s) => (
-          <option key={s.Id} value={s.Id}>
+          <button
+            key={s.Id}
+            type="button"
+            role="tab"
+            aria-selected={s.Id === selected}
+            onClick={() => set(s.Id)}
+          >
             {s.Name}
-          </option>
+          </button>
         ))}
-      </select>
+      </div>
       {eps
-        ? eps.Items.map((i) => (
-          <article key={i.Id}>
-            <button title={"Play " + i.Name} onClick={() => play(i)}>
-              <Artwork
-                src={"/jf/Items/" + i.Id + "/Images/Primary?maxWidth=420"}
-                alt=""
-              />
-              <Play fill="white" />
-            </button>
-            <a href={"#" + itemPath(i)}>
-              <h2>
-                {i.IndexNumber}. {i.Name} {i.UserData?.Played && "✓"}
-              </h2>
-              <p>{formatOverview(i.Overview)}</p>
-              {position(i) > 0 && (
-                <small>Resume at {clock(position(i))}</small>
-              )}
-            </a>
-          </article>
-        ))
+        ? visible.map((i) => (
+            <article key={i.Id}>
+              <Tooltip
+                disabled={i.IsMissing || i.LocationType === "Virtual"}
+                title={"Play " + i.Name}
+                onClick={() => play(i)}
+              >
+                <Artwork
+                  src={"/jf/Items/" + i.Id + "/Images/Primary?maxWidth=420"}
+                  alt=""
+                />
+                <Play fill="white" />
+              </Tooltip>
+              <a href={"#" + itemPath(i)}>
+                <h2>
+                  {i.IndexNumber}. {i.Name} {i.UserData?.Played && "\u2713"}
+                </h2>
+                <p>{formatOverview(i.Overview)}</p>
+                {position(i) > 0 && (
+                  <small>Resume at {clock(position(i))}</small>
+                )}
+              </a>
+            </article>
+          ))
         : waiting}
+      {remaining > 0 && (
+        <button
+          type="button"
+          className="read-more"
+          aria-expanded={expanded}
+          onClick={() => setExpanded((v) => !v)}
+        >
+          {expanded
+            ? "Show less"
+            : "Show more episodes (" + remaining + ")"}
+        </button>
+      )}
     </section>
   );
 }
-function PlaybackPrefs({ target, user, userConfig, prefs, update }) {
+function PlaybackPrefs({ target, user, userConfig, prefs, update, children }) {
   const sources = target?.MediaSources || [];
-  const [picked, setPicked] = useState(() =>
-    loadStreamPrefs(user.Id, target?.Id),
-  );
-  useEffect(() => {
-    setPicked(loadStreamPrefs(user.Id, target?.Id));
-  }, [user.Id, target?.Id]);
+  const { trackOverrides } = useSession();
+  const [picked, setPicked] = useState(() => {
+    const value = loadStreamPrefs(user.Id, target.Id);
+    if (userConfig?.RememberSubtitleSelections === false) delete value.sub;
+    if (userConfig?.RememberAudioSelections === false) delete value.audio;
+    return value;
+  });
 
   const activeSource =
     (picked.mediaSourceId &&
@@ -163,7 +222,9 @@ function PlaybackPrefs({ target, user, userConfig, prefs, update }) {
   const audioVal =
     picked.audio !== undefined && audios.some((t) => t.Index === picked.audio)
       ? picked.audio
-      : (prefAudio?.Index ??
+      : ((cfg.PlayDefaultAudioTrack
+          ? audios.find((t) => t.IsDefault)?.Index
+          : prefAudio?.Index) ??
         audios.find((t) => t.IsDefault)?.Index ??
         audios[0]?.Index ??
         "");
@@ -171,97 +232,477 @@ function PlaybackPrefs({ target, user, userConfig, prefs, update }) {
     picked.sub !== undefined &&
     (picked.sub === -1 || subs.some((t) => t.Index === picked.sub))
       ? picked.sub
-      : prefs.subs
-        ? (prefSub?.Index ?? subs.find((t) => t.IsDefault)?.Index ?? -1)
-        : -1;
+      : cfg.SubtitleMode === "None"
+        ? -1
+        : cfg.SubtitleMode === "OnlyForced" && prefs.subs
+          ? (subs.find((t) => t.IsForced)?.Index ?? -1)
+          : prefs.subs
+            ? (prefSub?.Index ?? subs.find((t) => t.IsDefault)?.Index ?? -1)
+            : -1;
 
   function chooseTrack(key, raw) {
     if (key === "mediaSourceId") {
       const next = { mediaSourceId: raw, audio: undefined, sub: undefined };
       setPicked(next);
+      trackOverrides.current.delete(target.Id);
       saveStreamPrefs(user.Id, target.Id, next);
       return;
     }
     const val = Number(raw);
     const next = { ...picked, [key]: val };
     setPicked(next);
-    saveStreamPrefs(user.Id, target.Id, { [key]: val });
+    trackOverrides.current.set(target.Id, {
+      ...trackOverrides.current.get(target.Id),
+      [key]: val,
+    });
+    if (
+      (key === "audio"
+        ? cfg.RememberAudioSelections
+        : cfg.RememberSubtitleSelections) !== false
+    )
+      saveStreamPrefs(user.Id, target.Id, { [key]: val });
   }
 
   return (
     <div className="playback-prefs" role="group" aria-label="Playback options">
-      {sources.length > 1 && (
-        <label className="pref-chip">
-          <select
-            aria-label="Media version"
-            value={activeSource?.Id || ""}
-            onChange={(e) => chooseTrack("mediaSourceId", e.target.value)}
-          >
-            {sources.map((s) => (
-              <option key={s.Id} value={s.Id}>
-                {s.Name || s.Container || s.Id}
-              </option>
-            ))}
-          </select>
-        </label>
-      )}
-      {audios.length > 0 && (
-        <label className="pref-chip">
-          <AudioLines size={15} aria-hidden="true" />
-          <select
-            aria-label="Audio track"
-            value={audioVal}
-            onChange={(e) => chooseTrack("audio", e.target.value)}
-          >
-            {audios.map((t) => (
-              <option key={t.Index} value={t.Index}>
-                {t.DisplayTitle || t.Language || "Track " + t.Index}
-              </option>
-            ))}
-          </select>
-        </label>
-      )}
-      {subs.length > 0 && (
-        <label className="pref-chip">
-          <Captions size={15} aria-hidden="true" />
-          <select
-            aria-label="Subtitle track"
-            value={subVal}
-            onChange={(e) => chooseTrack("sub", e.target.value)}
-          >
-            <option value={-1}>Subtitles: Off</option>
-            {subs.map((t) => (
-              <option key={t.Index} value={t.Index}>
-                {t.DisplayTitle || t.Language || "Track " + t.Index}
-              </option>
-            ))}
-          </select>
-        </label>
-      )}
-      <label className="pref-chip">
-        <Signal size={15} aria-hidden="true" />
-        <select
-          aria-label="Bitrate"
-          value={Number(prefs.rate || 0)}
-          onChange={(e) => update({ ...prefs, rate: Number(e.target.value) })}
+      {sources.length > 0 && (
+        <Dropdown
+          variant="row"
+          icon={Video}
+          label="Video version"
+          aria-label="Media version"
+          value={activeSource?.Id || ""}
+          onChange={(e) => chooseTrack("mediaSourceId", e.target.value)}
         >
-          {BITRATES_MBPS.map((n) => (
-            <option key={n} value={n}>
-              {n ? n + " Mbps" : "Original preferred"}
+          {sources.map((s) => (
+            <option key={s.Id} value={s.Id}>
+              {s.Name || s.Container || s.Id}
             </option>
           ))}
-        </select>
-      </label>
+        </Dropdown>
+      )}
+      {audios.length > 0 && (
+        <Dropdown
+          variant="row"
+          icon={AudioLines}
+          label="Audio track"
+          aria-label="Audio track"
+          value={audioVal}
+          onChange={(e) => chooseTrack("audio", e.target.value)}
+        >
+          {audios.map((t) => (
+            <option key={t.Index} value={t.Index}>
+              {t.DisplayTitle || t.Language || "Track " + t.Index}
+            </option>
+          ))}
+        </Dropdown>
+      )}
+      {subs.length > 0 && (
+        <Dropdown
+          variant="row"
+          icon={Captions}
+          label="Subtitle track"
+          aria-label="Subtitle track"
+          value={subVal}
+          onChange={(e) => chooseTrack("sub", e.target.value)}
+        >
+          <option value={-1}>Off</option>
+          {subs.map((t) => (
+            <option key={t.Index} value={t.Index}>
+              {t.DisplayTitle || t.Language || "Track " + t.Index}
+            </option>
+          ))}
+        </Dropdown>
+      )}
+      <Dropdown
+        variant="row"
+        icon={Signal}
+        label="Streaming quality"
+        aria-label="Bitrate"
+        value={Number(prefs.rate || 0)}
+        onChange={(e) => update({ ...prefs, rate: Number(e.target.value) })}
+      >
+        {BITRATES_MBPS.map((n) => (
+          <option key={n} value={n}>
+            {n ? n + " Mbps" : "Original"}
+          </option>
+        ))}
+      </Dropdown>
+      {children}
     </div>
   );
 }
 
+function ResumeProgress({ item }) {
+  const duration = Number(item.RunTimeTicks) / T;
+  const elapsed = Math.max(0, position(item));
+  if (!Number.isFinite(duration) || duration <= 0 || elapsed <= 0) return null;
+  const value = Math.min(duration, elapsed);
+  return (
+    <div className="detail-resume">
+      <div
+        className="detail-progress"
+        role="progressbar"
+        aria-label="Watched progress"
+        aria-valuemin={0}
+        aria-valuemax={100}
+        aria-valuenow={Math.round((value / duration) * 100)}
+        aria-valuetext={clock(value) + " of " + clock(duration)}
+      >
+        <span style={{ width: (value / duration) * 100 + "%" }} />
+      </div>
+      <span className="detail-time">
+        {clock(value)} / {clock(duration)}
+      </span>
+    </div>
+  );
+}
+
+function Facts({ item: i, target }) {
+  const minutes = Math.round((target || i).RunTimeTicks / T / 60);
+  return (
+    <>
+      {i.OriginalTitle && i.OriginalTitle !== i.Name && (
+        <h2 className="original-title">{i.OriginalTitle}</h2>
+      )}
+      <div className="detail-facts">
+        {i.ProductionYear && <span>{i.ProductionYear}</span>}
+        {minutes > 0 && (
+          <span>
+            {minutes >= 60 ? Math.floor(minutes / 60) + "h " : ""}
+            {minutes % 60}m
+          </span>
+        )}
+        {i.OfficialRating && (
+          <span>
+            <em>{i.OfficialRating}</em>
+          </span>
+        )}
+        {i.CommunityRating > 0 && (
+          <span>
+            <Star fill="currentColor" />
+            {i.CommunityRating.toFixed(1)}
+          </span>
+        )}
+      </div>
+    </>
+  );
+}
+
+function DetailTags({ item: i }) {
+  const genres = [...new Set(i.Genres || [])].filter(Boolean);
+  const studios = [...new Set(i.Studios?.map((x) => x.Name).filter(Boolean))];
+  return (
+    <>
+      {(genres.length > 0 || studios.length > 0) && (
+        <div className="detail-tags">
+          {genres.length > 0 && (
+            <div className="detail-genres" aria-label="Genres">
+              {genres.join(" \u00b7 ")}
+            </div>
+          )}
+          {studios.length > 0 && (
+            <div className="detail-studios">
+              <strong>Studio</strong>
+              <span>{studios.join(", ")}</span>
+            </div>
+          )}
+        </div>
+      )}
+    </>
+  );
+}
+
+function Trailer({ item, clip }) {
+  const { play } = useSession();
+  const url = item.RemoteTrailers?.find((t) => /^https:\/\//i.test(t.Url))?.Url;
+  return clip || url ? (
+    <Tooltip
+      className="round"
+      title="Play trailer"
+      onClick={() =>
+        clip
+          ? play(clip, true)
+          : window.open(url, "_blank", "noopener,noreferrer")
+      }
+    >
+      <Film />
+    </Tooltip>
+  ) : null;
+}
+
+function Popup({ label, icon: Icon, side, children }) {
+  const button = useRef(null),
+    panel = useRef(null);
+  const [open, set] = useState(false);
+  useEffect(() => {
+    if (!open) return;
+    const el = panel.current;
+    el.showModal();
+    function place() {
+      const r = button.current.getBoundingClientRect();
+      const w = el.offsetWidth,
+        h = el.offsetHeight;
+      const beside = innerWidth - r.right > w + 24;
+      const x = beside ? r.right + 12 : r.left + r.width / 2 - w / 2;
+      const y = beside ? r.top - 8 : r.bottom + 12;
+      el.style.left = Math.max(10, Math.min(x, innerWidth - w - 10)) + "px";
+      el.style.top = Math.max(10, Math.min(y, innerHeight - h - 12)) + "px";
+    }
+    place();
+    const observer = new ResizeObserver(place);
+    observer.observe(el);
+    window.addEventListener("resize", place);
+    return () => {
+      observer.disconnect();
+      window.removeEventListener("resize", place);
+      el.close();
+    };
+  }, [open, side]);
+  return (
+    <>
+      <Tooltip
+        ref={button}
+        title={label}
+        aria-expanded={open}
+        className="round"
+        onClick={() => set(true)}
+      >
+        <Icon />
+      </Tooltip>
+      <dialog
+        ref={panel}
+        aria-label={label}
+        className={"detail-popup " + (side ? "more-popup" : "settings-popup")}
+        onCancel={() => set(false)}
+        onClick={(e) => {
+          const r = e.currentTarget.getBoundingClientRect();
+          if (
+            e.target === e.currentTarget &&
+            e.clientX &&
+            (e.clientX < r.left ||
+              e.clientX > r.right ||
+              e.clientY < r.top ||
+              e.clientY > r.bottom)
+          )
+            set(false);
+        }}
+      >
+        {open && (
+          <>
+            <header>
+              {label}
+              <button aria-label="Close menu" onClick={() => set(false)}>
+                &times;
+              </button>
+            </header>
+            {children}
+          </>
+        )}
+      </dialog>
+    </>
+  );
+}
+
+function MediaInfoDialog({ item, target, source, close }) {
+  const ref = useRef(null);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    el.showModal();
+    return () => {
+      if (el.open) el.close();
+    };
+  }, []);
+  const streams = source?.MediaStreams || target?.MediaStreams || [];
+  const sizeText =
+    source?.Size > 0
+      ? source.Size >= 1073741824
+        ? (source.Size / 1073741824).toFixed(2) + " GB"
+        : Math.round(source.Size / 1048576) + " MB"
+      : null;
+  const endsAt =
+    target?.RunTimeTicks > 0
+      ? new Date(
+          Date.now() +
+            Math.max(0, target.RunTimeTicks / T - position(target)) * 1000,
+        ).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })
+      : null;
+  return createPortal(
+    <dialog
+      ref={ref}
+      className="ae-panel list-dialog info-dialog"
+      aria-label="Media info"
+      onCancel={(e) => {
+        e.preventDefault();
+        close();
+      }}
+      onClick={(e) => {
+        if (e.target === e.currentTarget) close();
+      }}
+    >
+      <header>
+        <h2>Media info</h2>
+        <button type="button" aria-label="Close dialog" onClick={close}>
+          &times;
+        </button>
+      </header>
+      <div className="ae-body info-dialog-body">
+        <div className="info-dialog-row">
+          <span>Title</span>
+          <strong>{target?.Name || item.Name}</strong>
+        </div>
+        {(source?.Name || source?.Container) && (
+          <div className="info-dialog-row">
+            <span>Source</span>
+            <strong>{source?.Name || source?.Container}</strong>
+          </div>
+        )}
+        {source?.Container && (
+          <div className="info-dialog-row">
+            <span>Container</span>
+            <strong>{source.Container.toUpperCase()}</strong>
+          </div>
+        )}
+        {sizeText && (
+          <div className="info-dialog-row">
+            <span>File size</span>
+            <strong>{sizeText}</strong>
+          </div>
+        )}
+        {endsAt && (
+          <div className="info-dialog-row">
+            <span>Ends at</span>
+            <strong>{endsAt}</strong>
+          </div>
+        )}
+        {streams.length > 0 && (
+          <div className="info-dialog-streams">
+            <h3>Streams</h3>
+            {streams.map((t) => (
+              <div className="info-dialog-row" key={t.Index}>
+                <span>{t.Type}</span>
+                <strong>{t.DisplayTitle || t.Codec}</strong>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+    </dialog>,
+    document.body,
+  );
+}
+
+function Options({ item, target, episodes }) {
+  const { user, download, tell } = useSession();
+  const [account] = useData(() => api("/veil/account"), []);
+  const [info, set] = useState(false);
+  const [editing, edit] = useState(false);
+  const web =
+    account?.web && account.web + "#/details?id=" + encodeURIComponent(item.Id);
+  async function copy(url) {
+    try {
+      await navigator.clipboard.writeText(url);
+      tell("Link copied");
+    } catch {
+      window.prompt("Copy link", url);
+    }
+  }
+  const version = target && loadStreamPrefs(user.Id, target.Id).mediaSourceId;
+  const source =
+    target?.MediaSources?.find((s) => s.Id === version) ||
+    target?.MediaSources?.[0];
+  const stream =
+    target &&
+    new URL("/jf/Videos/" + target.Id + "/stream?static=true", location.origin);
+  if (source?.Id) stream.searchParams.set("mediaSourceId", source.Id);
+  return (
+    <>
+      {episodes?.length > 0 && <QueueButtons items={episodes} />}
+      <SaveToList item={item} />
+      {target && user.Policy?.EnableContentDownloading !== false && (
+        <Tooltip title="Download original" onClick={() => download(target)}>
+          <Download />
+          Download{item.Type === "Series" ? " episode" : ""}
+        </Tooltip>
+      )}
+      {target && (
+        <Tooltip
+          aria-label="Copy stream URL"
+          title="Requires an active VEIL session"
+          onClick={() => copy(stream.href)}
+        >
+          <Copy />
+          Copy stream URL
+        </Tooltip>
+      )}
+      <button aria-expanded={info} onClick={() => set(true)}>
+        <Info />
+        Media info
+      </button>
+      {info && (
+        <MediaInfoDialog
+          item={item}
+          target={target}
+          source={source}
+          close={() => set(false)}
+        />
+      )}
+      <button
+        onClick={() => {
+          const url = web || location.href;
+          if (navigator.share)
+            navigator.share({ title: item.Name, url }).catch((e) => {
+              if (e.name !== "AbortError") copy(url);
+            });
+          else copy(url);
+        }}
+      >
+        <Share2 />
+        Share
+      </button>
+      {account?.admin && web && (
+        <>
+          <div className="management">
+            <Shield />
+            Management
+          </div>
+          <button onClick={() => edit(true)}>
+            <Pencil />
+            Edit metadata
+          </button>
+          {editing &&
+            createPortal(
+              <ItemMetadataDialog
+                id={item.Id}
+                web={account.web}
+                user={user}
+                close={() => edit(false)}
+              />,
+              document.body,
+            )}
+          <a href={web} target="_blank" rel="noopener noreferrer">
+            <ExternalLink />
+            Manage in Jellyfin
+          </a>
+          <small>
+            Use the Jellyfin item menu to edit images or subtitles, or identify
+            the title.
+          </small>
+        </>
+      )}
+    </>
+  );
+}
+
 function Details({ id }) {
-  const { user, userConfig, patch, change, play, download, prefs, update } =
-    useSession();
+  const { user, userConfig, patch, change, play, prefs, update } = useSession();
+  const [seasonEps, setSeasonEps] = useState([]);
   const [data, wait] = useData(async () => {
     const q = { userId: user.Id },
-      detailFields = fields + ",MediaSources,People,Chapters,Trickplay",
+      detailFields =
+        fields +
+        ",OriginalTitle,Studios,MediaSources,People,Chapters,Trickplay",
       item = await api("/Items/" + id, { ...q, fields: detailFields });
     let first = item;
     if (item.Type === "Series") {
@@ -279,123 +720,208 @@ function Details({ id }) {
           await api("/Shows/" + id + "/Episodes", {
             ...q,
             limit: 1,
+            isMissing: false,
             fields: detailFields,
           })
         ).Items[0];
     }
     return { item, first };
   }, [id]);
+  const extras = useExtras(
+    data?.item.MediaType === "Video" ||
+      ["Movie", "Video", "Episode", "Series"].includes(data?.item.Type)
+      ? id
+      : null,
+  );
   if (!data) return wait;
   const i = patch(data.item),
     series = i.Type === "Series",
     folder = i.IsFolder || i.Type === "BoxSet",
     video =
       i.MediaType === "Video" || ["Episode", "Movie", "Video"].includes(i.Type);
-  const target = series ? data.first : video ? i : null;
+  const candidate = series && data.first ? patch(data.first) : video ? i : null;
+  const target =
+    candidate?.IsMissing || candidate?.LocationType === "Virtual"
+      ? null
+      : candidate;
+  const subtitleToolbar = target && canFindSubtitles(target, user);
   return (
     <div className="details page">
-      <Backdrop item={i} />
-      <button
+      {i.Type === "Episode" && i.ImageTags?.Primary ? (
+        <div className="backdrop">
+          <Artwork
+            src={"/jf/Items/" + i.Id + "/Images/Primary?maxWidth=1600"}
+            alt=""
+          />
+        </div>
+      ) : (
+        <Backdrop item={i} />
+      )}
+      <Tooltip
         className="round"
         title="Back"
         onClick={() => (history.state?.veil ? history.back() : go("home"))}
       >
         <ArrowLeft />
-      </button>
+      </Tooltip>
       <div className="details-head">
         <div className="summary">
           {i.SeriesId && (
-            <a href={"#item/" + i.SeriesId}>
-              {i.SeriesName} · S{i.ParentIndexNumber} E{i.IndexNumber}
+            <a className="episode-series-pill" href={"#item/" + i.SeriesId}>
+              <Artwork
+                className="episode-series-poster"
+                src={"/jf/Items/" + i.SeriesId + "/Images/Primary?maxWidth=160"}
+                alt=""
+              />
+              <div>
+                <b>{i.SeriesName}</b>
+                <span>
+                  Season {i.ParentIndexNumber ?? "?"} &middot; Episode{" "}
+                  {i.IndexNumber ?? "?"}
+                </span>
+              </div>
             </a>
           )}
           <h1>{i.Name}</h1>
-        <Meta item={i} />
-        <p className="genres">
-          {i.CommunityRating > 0 && (
-            <>
-              <Star />
-              {i.CommunityRating.toFixed(1)}
-            </>
-          )}
-          {i.Genres?.join("  ·  ")}
-        </p>
-        <Overview key={i.Id} text={i.Overview} />
-        {series && target && <small>Next up · {title(target)}</small>}
-        <div className="actions">
-          {target && <PlayButton item={target} />}
-          {target && position(target) > 0 && (
-            <button
-              className="round"
-              title="Play from beginning"
-              onClick={() => play(target, true)}
-            >
-              <RotateCcw />
-            </button>
-          )}
-          <Favorite item={i} />
-          {video && (
-            <>
-              <button
+          <Facts item={i} target={target} />
+          <Overview key={i.Id} text={i.Overview} />
+          {series && target && <small>Next up &middot; {title(target)}</small>}
+          {target && <ResumeProgress item={target} />}
+          <div className="actions detail-actions">
+            {target && <PlayButton item={target} compact />}
+            {target && position(target) > 0 && (
+              <Tooltip
                 className="round"
+                title="Play from beginning"
+                onClick={() => play(target, true)}
+              >
+                <RotateCcw />
+              </Tooltip>
+            )}
+            {(video || series) && (
+              <Trailer item={i} clip={extras?.trailers[0]} />
+            )}
+            {(video || series) && (
+              <Tooltip
+                className="round"
+                aria-pressed={!!i.UserData?.Played}
                 title={i.UserData?.Played ? "Mark unwatched" : "Mark watched"}
                 onClick={() => change(i, "Played")}
               >
-                {i.UserData?.Played ? <EyeOff /> : <Eye />}
-              </button>
-              {user.Policy?.EnableContentDownloading !== false && (
-                <button
-                  className="round"
-                  title="Download original"
-                  onClick={() => download(i)}
+                <Check />
+              </Tooltip>
+            )}
+            <Favorite item={i} icon={Heart} />
+            {target && (
+              <Popup label="Playback settings" icon={SlidersHorizontal}>
+                <PlaybackPrefs
+                  key={target.Id}
+                  target={target}
+                  user={user}
+                  userConfig={userConfig}
+                  prefs={prefs}
+                  update={update}
                 >
-                  <Download />
-                </button>
-              )}
-            </>
-          )}
-        </div>
-          {target && (
-            <PlaybackPrefs
-              key={target.Id}
-              target={target}
-              user={user}
-              userConfig={userConfig}
-              prefs={prefs}
-              update={update}
-            />
-          )}
+                  {subtitleToolbar && (
+                    <SubtitleSearch key={target.Id} item={target} toolbar />
+                  )}
+                </PlaybackPrefs>
+              </Popup>
+            )}
+            {(video || series) && (
+              <Popup label="More options" icon={EllipsisVertical} side>
+                <Options
+                  item={i}
+                  target={target}
+                  episodes={series ? seasonEps : null}
+                />
+              </Popup>
+            )}
+          </div>
+          <DetailTags item={i} />
         </div>
         {!i.SeriesId && i.ImageTags?.Logo && (
-          <Artwork
-            className="summary-logo"
-            src={art(i, "Logo", 900)}
-            alt=""
-          />
+          <Artwork className="summary-logo" src={art(i, "Logo", 900)} alt="" />
         )}
       </div>
+      <MediaPanel item={i} skipSubtitleSearch={subtitleToolbar} />
       {series ? (
-        <Episodes series={i} />
-      ) : folder ? (
+        <>
+          <Episodes series={i} onEpisodes={setSeasonEps} />
+          <Similar id={id} />
+        </>
+      ) : folder && !["BoxSet", "MusicArtist"].includes(i.Type) ? (
         <Grid route="collection" query={{ parentId: id, recursive: false }} />
-      ) : video ? (
-        <Similar id={id} />
+      ) : i.Type === "BoxSet" ||
+        [
+          "Photo",
+          "Audio",
+          "Book",
+          "AudioBook",
+          "MusicArtist",
+          "TvChannel",
+        ].includes(i.Type) ? null : video ? (
+        <>
+          {i.Type === "Episode" && i.SeriesId && <NextEpisodes episode={i} />}
+          <Similar id={id} />
+        </>
       ) : (
         <p>This media type cannot be played by VEIL.</p>
       )}
       {i.People?.length > 0 && <CastAndCrew people={i.People} />}
-      {(video || series) && <Extras id={id} play={play} />}
+      {(video || series) && <Extras data={extras} play={play} />}
     </div>
   );
 }
 function CastAndCrew({ people }) {
   const list = people.slice(0, 18);
+  const ref = useRef(null);
+  const [arrows, setArrows] = useState([false, false]);
+  useEffect(() => {
+    const track = ref.current;
+    if (!track) return;
+    const update = () =>
+      setArrows([
+        track.scrollLeft > 2,
+        track.scrollLeft + track.clientWidth < track.scrollWidth - 2,
+      ]);
+    const observer = new ResizeObserver(update);
+    observer.observe(track);
+    track.addEventListener("scroll", update);
+    update();
+    return () => {
+      observer.disconnect();
+      track.removeEventListener("scroll", update);
+    };
+  }, [list.length]);
   return (
     <section className="cast-section">
-      <h2>Cast &amp; Crew</h2>
-      <div className="cast-track">
+      <div className="rail-heading">
+        <h2>Cast &amp; Crew</h2>
+        {list.length > 1 && (
+          <div className="rail-heading-controls">
+            {[-1, 1].map((d, k) => (
+              <Tooltip
+                key={d}
+                disabled={!arrows[k]}
+                title={d > 0 ? "Next Cast & Crew" : "Previous Cast & Crew"}
+                onClick={() =>
+                  ref.current?.scrollBy({
+                    left: d * ref.current.clientWidth,
+                    behavior: "smooth",
+                  })
+                }
+              >
+                {d > 0 ? <ChevronRight /> : <ChevronLeft />}
+              </Tooltip>
+            ))}
+          </div>
+        )}
+      </div>
+      <div className="cast-track" ref={ref}>
         {list.map((p, idx) => (
-          <a
+          <Tooltip
+            as="a"
             key={p.Id + "-" + (p.Role || p.Type || "") + "-" + idx}
             className="cast-card"
             href={"#person/" + p.Id}
@@ -413,15 +939,16 @@ function CastAndCrew({ people }) {
             </div>
             <b>{p.Name}</b>
             <small>{p.Role || p.Type}</small>
-          </a>
+          </Tooltip>
         ))}
       </div>
     </section>
   );
 }
-function Extras({ id, play }) {
+function useExtras(id) {
   const { user } = useSession();
   const [data] = useData(async () => {
+    if (!id) return null;
     const [trailers, specials] = await Promise.all([
       api("/Items/" + id + "/LocalTrailers", { userId: user.Id }).catch(
         () => [],
@@ -437,6 +964,9 @@ function Extras({ id, play }) {
       specials: toList(specials),
     };
   }, [id]);
+  return data;
+}
+function Extras({ data, play }) {
   if (!data || (!data.trailers.length && !data.specials.length)) return null;
   const items = [
     ...data.trailers.map((t) => ({ ...t, _kind: "Trailer" })),
@@ -461,13 +991,68 @@ function Extras({ id, play }) {
     </section>
   );
 }
+function NextEpisodes({ episode }) {
+  const { user, play } = useSession();
+  const [expanded, setExpanded] = useState(false);
+  const [data] = useData(
+    () =>
+      api("/Shows/" + episode.SeriesId + "/Episodes", {
+        userId: user.Id,
+        startItemId: episode.Id,
+        fields,
+      }).catch(() => null),
+    [episode.Id, episode.SeriesId],
+  );
+  const items = (data?.Items || []).filter((x) => x.Id !== episode.Id);
+  if (!items.length) return null;
+  const visible = expanded ? items : items.slice(0, 5);
+  const remaining = items.length - 5;
+  return (
+    <section className="next-episodes">
+      <h2>Next Episodes</h2>
+      {visible.map((i) => (
+        <article key={i.Id}>
+          <button title={"Play " + i.Name} onClick={() => play(i)}>
+            <Artwork
+              src={"/jf/Items/" + i.Id + "/Images/Primary?maxWidth=420"}
+              alt=""
+            />
+            <Play fill="white" />
+          </button>
+          <a href={"#" + itemPath(i)}>
+            <h2>
+              {i.ParentIndexNumber != null ? "S" + i.ParentIndexNumber + " " : ""}
+              E{i.IndexNumber}. {i.Name} {i.UserData?.Played && "✓"}
+            </h2>
+            <p>{formatOverview(i.Overview)}</p>
+            {position(i) > 0 && (
+              <small>Resume at {clock(position(i))}</small>
+            )}
+          </a>
+        </article>
+      ))}
+      {remaining > 0 && (
+        <button
+          type="button"
+          className="read-more"
+          aria-expanded={expanded}
+          onClick={() => setExpanded((v) => !v)}
+        >
+          {expanded
+            ? "Show less"
+            : "Show more episodes (" + remaining + ")"}
+        </button>
+      )}
+    </section>
+  );
+}
 function Similar({ id }) {
   const { user } = useSession();
   const [data] = useData(
     () => api("/Items/" + id + "/Similar", { userId: user.Id, limit: 14 }),
     [id],
   );
-  return <Rail name="More Like This" items={data?.Items} />;
+  return <Rail name="More Like This" items={data?.Items} headerControls />;
 }
 
 export { Details };

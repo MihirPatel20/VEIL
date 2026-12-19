@@ -10,6 +10,7 @@ const MIME_TYPES = {
   ".png": "image/png",
   ".webp": "image/webp",
   ".json": "application/json",
+  ".webmanifest": "application/manifest+json",
 };
 
 export function loadStaticFiles() {

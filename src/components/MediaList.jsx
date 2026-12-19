@@ -1,3 +1,4 @@
+import { Tooltip } from "./Tooltip.jsx";
 import { Artwork } from "./Artwork.jsx";
 import { useEffect, useState, useRef } from "react";
 import { ChevronRight, ChevronLeft, Check } from "lucide-react";
@@ -9,7 +10,7 @@ import { useData } from "../hooks/useData.jsx";
 function Card({ item: i, caption, onSelect }) {
   const p = Math.min(100, ((position(i) * T) / i.RunTimeTicks) * 100) || 0;
   return (
-    <a
+    <Tooltip as="a"
       className="card"
       href={"#" + itemPath(i)}
       title={title(i)}
@@ -36,10 +37,10 @@ function Card({ item: i, caption, onSelect }) {
           </small>
         </>
       )}
-    </a>
+    </Tooltip>
   );
 }
-function Rail({ name, items }) {
+function Rail({ name, items, headerControls = false }) {
   const ref = useRef(null);
   const [arrows, setArrows] = useState([false, false]);
   useEffect(() => {
@@ -61,17 +62,28 @@ function Rail({ name, items }) {
   if (!items?.length) return null;
   return (
     <section className="rail">
-      <h2>{name}</h2>
+      {headerControls ? (
+        <div className="rail-heading">
+          <h2>{name}</h2>
+          {items.length > 1 && <div className="rail-heading-controls">
+            {[-1, 1].map((d, k) => (
+              <Tooltip key={d} disabled={!arrows[k]} title={(d > 0 ? "Next " : "Previous ") + name} onClick={() => ref.current.scrollBy({left: d * ref.current.clientWidth, behavior: "smooth"})}>
+                {d > 0 ? <ChevronRight /> : <ChevronLeft />}
+              </Tooltip>
+            ))}
+          </div>}
+        </div>
+      ) : <h2>{name}</h2>}
       <div className="track" ref={ref}>
         {items.map((i) => (
           <Card key={i.Id} item={i} />
         ))}
       </div>
-      {items.length > 1 &&
+      {!headerControls && items.length > 1 &&
         [-1, 1].map(
           (d, k) =>
             arrows[k] && (
-              <button
+              <Tooltip
                 key={d}
                 title={(d > 0 ? "Next " : "Previous ") + name}
                 className={"slide " + (d > 0 ? "right" : "left")}
@@ -83,7 +95,7 @@ function Rail({ name, items }) {
                 }
               >
                 {d > 0 ? <ChevronRight /> : <ChevronLeft />}
-              </button>
+              </Tooltip>
             ),
         )}
     </section>

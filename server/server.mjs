@@ -7,8 +7,36 @@ import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
 
 const port = Number(process.env.PORT || 4317),
+  bindHost = process.env.HOST || "127.0.0.1",
   host = "127.0.0.1:" + port;
-const sessions = new Map();
+const extraHosts = (process.env.VEIL_HOSTS || "")
+  .split(",")
+  .map((h) => h.trim())
+  .filter(Boolean);
+const allowedHosts = new Set([
+  host,
+  "localhost:" + port,
+  ...extraHosts.flatMap((h) => (h.includes(":") ? [h] : [h, h + ":" + port])),
+]);
+const sessions = new Map(),
+  attempts = new Map();
+function signedIn(res, key, session, data) {
+  if (!data?.AccessToken || !data.User?.Id)
+    return json(res, 502, { error: "Jellyfin did not return a session." });
+  const id = randomUUID();
+  sessions.delete(key);
+  sessions.set(id, {
+    ...session,
+    userId: data.User.Id,
+    token: data.AccessToken,
+    last: Date.now(),
+  });
+  res.setHeader(
+    "Set-Cookie",
+    "veil=" + id + "; HttpOnly; SameSite=Strict; Path=/",
+  );
+  return json(res, 200, data.User);
+}
 const files = loadStaticFiles();
 function json(res, status, data) {
   res.writeHead(status, { "Content-Type": "application/json" });
@@ -54,13 +82,17 @@ async function serve(req, res) {
     "default-src 'self'; img-src 'self' data:; media-src 'self' blob:; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'",
   );
   const method = req.method;
+  const reqHost = req.headers.host;
   if (
-    req.headers.host !== host ||
-    (req.headers.origin && req.headers.origin !== "http://" + host) ||
+    !reqHost ||
+    !allowedHosts.has(reqHost) ||
+    (req.headers.origin &&
+      req.headers.origin !== "http://" + reqHost &&
+      req.headers.origin !== "https://" + reqHost) ||
     (!["GET", "HEAD"].includes(method) && req.headers["x-veil"] !== "1")
   )
     return json(res, 403, {});
-  const url = new URL(req.url, "http://" + host);
+  const url = new URL(req.url, "http://" + reqHost);
   const file = files.get(url.pathname);
   if (file) {
     res.writeHead(200, { "Content-Type": file.type });
@@ -75,7 +107,49 @@ async function serve(req, res) {
     redirect: "error",
     signal: AbortSignal.any([abort.signal, AbortSignal.timeout(20000)]),
   };
-  if (url.pathname === "/login" && method === "POST") {
+  if (url.pathname === "/quick/poll" && method === "POST") {
+    const { handle, cancel } = JSON.parse(await body(req));
+    const pending = attempts.get(handle);
+    if (!pending || pending.expires < Date.now())
+      return json(res, 409, { error: "Code expired. Request another code." });
+    if (cancel) {
+      attempts.delete(handle);
+      return json(res, 200, { cancelled: true });
+    }
+    if (pending.busy) return json(res, 409, { error: "Code in use." });
+    const { session, secret } = pending;
+    pending.busy = true;
+    try {
+      const headers = {
+        Authorization: auth(session),
+        "Content-Type": "application/json",
+      };
+      const check = await fetch(
+        session.server +
+          "/QuickConnect/Connect?" +
+          new URLSearchParams({ secret }),
+        { ...options, method: "GET", headers },
+      );
+      if (!check.ok) {
+        attempts.delete(handle);
+        return json(res, 400, { error: "Code expired. Request another code." });
+      }
+      if (!(await check.json()).Authenticated)
+        return json(res, 200, { pending: true });
+      if (!attempts.has(handle)) return json(res, 409, { error: "Cancelled." });
+      attempts.delete(handle);
+      const result = await fetch(
+        session.server + "/Users/AuthenticateWithQuickConnect",
+        { ...options, headers, body: JSON.stringify({ Secret: secret }) },
+      );
+      if (!result.ok)
+        return json(res, 401, { error: "Quick Connect was declined." });
+      return signedIn(res, key, session, await result.json());
+    } finally {
+      pending.busy = false;
+    }
+  }
+  if (["/login", "/quick/start"].includes(url.pathname) && method === "POST") {
     const { server, username, password, device } = JSON.parse(await body(req));
     let u;
     try {
@@ -94,6 +168,32 @@ async function serve(req, res) {
         error: "Enter the server base URL including http:// or https://.",
       });
     const session = { server: u.href.replace(/\/+$/, ""), device };
+    if (url.pathname === "/quick/start") {
+      for (const [h, a] of attempts)
+        if (a.expires < Date.now()) attempts.delete(h);
+      if (attempts.size >= 30)
+        return json(res, 429, {
+          error: "Too many codes. Wait for one to expire.",
+        });
+      const result = await fetch(session.server + "/QuickConnect/Initiate", {
+        ...options,
+        headers: { Authorization: auth(session) },
+      });
+      if (!result.ok)
+        return json(res, 400, {
+          error: "Quick Connect unavailable. Check server settings.",
+        });
+      const { Code, Secret } = await result.json();
+      if (!Code || !Secret)
+        return json(res, 502, { error: "No code received." });
+      const handle = randomUUID();
+      attempts.set(handle, {
+        session,
+        secret: Secret,
+        expires: Date.now() + 180000,
+      });
+      return json(res, 200, { code: Code, handle });
+    }
     const response = await fetch(session.server + "/Users/AuthenticateByName", {
       ...options,
       headers: {
@@ -112,15 +212,7 @@ async function serve(req, res) {
               "). Check the base URL and account.",
       });
     const data = await response.json();
-    if (!data.AccessToken || !data.User?.Id) throw Error();
-    const id = randomUUID();
-    sessions.delete(key);
-    sessions.set(id, { ...session, token: data.AccessToken, last: Date.now() });
-    res.setHeader(
-      "Set-Cookie",
-      "veil=" + id + "; HttpOnly; SameSite=Strict; Path=/",
-    );
-    return json(res, 200, data.User);
+    return signedIn(res, key, session, data);
   }
   if (!s) return json(res, 401, { error: "Please sign in again." });
   s.last = Date.now();
@@ -141,9 +233,16 @@ async function serve(req, res) {
   if (url.pathname.startsWith("/jf/veil/"))
     return veilAdmin(req, res, { server: s.server, authorization: auth(s) });
 
+  const libraryRead =
+    /^\/(?:Playlists\/[\w-]+\/Items|Shows\/Upcoming|Items\/Filters2|Items\/[\w-]+\/RemoteSearch\/Subtitles\/[a-z]{3}|LiveTv\/(?:Channels|Programs|Recordings|Timers|SeriesTimers)|Audio\/[\w-]+\/(?:stream|Lyrics))$/;
+  const libraryPost =
+    /^\/(?:Playlists|Collections|Collections\/[\w-]+\/Items|Playlists\/[\w-]+\/Items(?:\/[\w-]+\/Move\/\d+)?|Items\/[\w-]+\/RemoteSearch\/Subtitles\/[\w.-]+)$/;
+  const membershipDelete = /^\/(?:Playlists|Collections)\/[\w-]+\/Items$/;
   const allowed = ["GET", "HEAD"].includes(method)
-    ? reads.test(path)
-    : (["POST", "DELETE"].includes(method) &&
+    ? reads.test(path) || libraryRead.test(path)
+    : (method === "POST" && libraryPost.test(path)) ||
+      (method === "DELETE" && membershipDelete.test(path)) ||
+      (["POST", "DELETE"].includes(method) &&
         /^\/User(Favorite|Played)Items\/[\w-]+$/.test(path)) ||
       (method === "POST" &&
         /^\/(Items\/[\w-]+\/PlaybackInfo|Sessions\/Playing(\/(Progress|Stopped))?|DisplayPreferences\/usersettings|Users\/Configuration)$/.test(
@@ -151,16 +250,70 @@ async function serve(req, res) {
         )) ||
       (method === "DELETE" && path === "/Videos/ActiveEncodings");
   if (!allowed) return json(res, 403, {});
+  for (const k of [...url.searchParams.keys()]) {
+    if (/^userId$/i.test(k) && url.searchParams.get(k) !== s.userId)
+      return json(res, 403, {});
+    if (/^(api_key|access_token|token)$/i.test(k)) return json(res, 400, {});
+  }
   const headers = { Authorization: auth(s) };
+  const operation = path.match(
+    /^\/Playlists\/([\w-]+)\/Items(?:\/([\w-]+)\/Move\/\d+)?$/,
+  );
+  if (operation && (method === "DELETE" || operation[2])) {
+    const entry = operation[2] || url.searchParams.get("entryIds");
+    if (!entry || !/^[\w-]+$/.test(entry))
+      return json(res, 400, { error: "Select a single playlist entry." });
+    const fresh = await fetch(
+      s.server +
+        "/Playlists/" +
+        operation[1] +
+        "/Items?userId=" +
+        encodeURIComponent(s.userId),
+      { ...options, method: "GET", headers },
+    );
+    if (!fresh.ok)
+      return json(res, fresh.status, { error: "Could not verify playlist." });
+    const rows = (await fresh.json()).Items || [];
+    if (rows.filter((x) => x.PlaylistItemId === entry).length !== 1)
+      return json(res, 409, {
+        error: "Playlist entry missing or ambiguous. Refresh the list.",
+      });
+    if (method === "DELETE") url.search = "?entryIds=" + entry;
+  }
   if (req.headers.range) headers.Range = req.headers.range;
   if (method === "POST") {
-    const data = await body(req);
+    let data = await body(req);
+    if (path === "/Playlists") {
+      let input;
+      try {
+        input = JSON.parse(data);
+      } catch {
+        return json(res, 400, {});
+      }
+      if (
+        !input?.Name?.trim() ||
+        input.Name.length > 180 ||
+        !Array.isArray(input.Ids) ||
+        input.Ids.some((id) => !/^[\w-]+$/.test(id))
+      )
+        return json(res, 400, {});
+      url.search = "";
+      data = JSON.stringify({
+        Name: input.Name.trim(),
+        Ids: input.Ids,
+        UserId: s.userId,
+        IsPublic: false,
+      });
+    }
     if (data) {
       headers["Content-Type"] = "application/json";
       options.body = data;
     }
   }
-  const media = path.startsWith("/Videos/") || path.endsWith("/Download");
+  const media =
+    path.startsWith("/Audio/") ||
+    path.startsWith("/Videos/") ||
+    path.endsWith("/Download");
   if (media) options.signal = abort.signal;
   if (path === "/Videos/ActiveEncodings") {
     if (!url.searchParams.get("playSessionId")) return json(res, 400, {});
@@ -229,6 +382,7 @@ async function serve(req, res) {
   await pipeline(Readable.fromWeb(upstream.body), res);
 }
 setInterval(() => {
+  for (const [h, a] of attempts) if (a.expires < Date.now()) attempts.delete(h);
   for (const [id, s] of sessions)
     if (Date.now() - s.last > 86400000) sessions.delete(id);
 }, 600000).unref();
@@ -243,8 +397,11 @@ http
       else res.destroy();
     }),
   )
-  .listen(port, "127.0.0.1", () => {
+  .listen(port, bindHost, () => {
     console.log("VEIL running at http://" + host);
+    for (const h of extraHosts) {
+      console.log("VEIL Tailscale URL: http://" + (h.includes(":") ? h : h + ":" + port));
+    }
     if (process.platform === "win32" && process.argv.includes("--open"))
       spawn("explorer.exe", ["http://" + host], { stdio: "ignore" }).on(
         "error",

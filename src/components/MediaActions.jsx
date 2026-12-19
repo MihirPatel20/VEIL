@@ -1,3 +1,4 @@
+import { Tooltip } from "./Tooltip.jsx";
 import { Artwork } from "./Artwork.jsx";
 import { Play, Plus, Check } from "lucide-react";
 import { art, position, clock, T } from "../services/api.js";
@@ -39,25 +40,28 @@ function Meta({ item: i }) {
     </div>
   );
 }
-function Favorite({ item }) {
+function Favorite({ item, icon: Icon = Plus }) {
   const { change } = useSession(),
     saved = item.UserData?.IsFavorite;
   return (
-    <button
+    <Tooltip
       className="round"
       title={saved ? "Remove from watchlist" : "Add to watchlist"}
+      aria-pressed={Boolean(saved)}
       onClick={() => change(item, "Favorite")}
     >
-      {saved ? <Check /> : <Plus />}
-    </button>
+      {saved && Icon === Plus ? <Check /> : <Icon fill={saved ? "currentColor" : "none"} />}
+    </Tooltip>
   );
 }
-function PlayButton({ item, hero = false }) {
+function PlayButton({ item, hero = false, compact = false }) {
   const { play } = useSession();
   return (
     <button className="play" onClick={() => play(item)}>
       <Play fill="currentColor" />
-      {!hero && position(item) > 0 ? "Resume " + clock(position(item)) : "Play"}
+      {!hero && position(item) > 0
+        ? compact && item.RunTimeTicks > 0 ? "Resume" : "Resume " + clock(position(item))
+        : "Play"}
     </button>
   );
 }

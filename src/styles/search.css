@@ -169,49 +169,6 @@
   color: #b7b5c7;
   margin-left: auto;
 }
-.sort-options {
-  position: absolute;
-  right: 0;
-  top: calc(100% + 8px);
-  width: min(16rem, 90vw);
-  max-height: 60dvh;
-  overflow: auto;
-  padding: 0.45rem;
-  border-radius: 16px;
-  background: linear-gradient(155deg, #242036, #13141e 68%);
-  border: 1px solid #ffffff20;
-  box-shadow: 0 16px 48px #0009;
-}
-.sort-options strong {
-  display: block;
-  padding: 0.5rem 0.75rem;
-  color: #b1a9c6;
-  text-transform: uppercase;
-  font-size: 0.7rem;
-  letter-spacing: 0.13em;
-}
-.sort-options button {
-  background: none;
-  border: 0;
-  width: 100%;
-  padding: 0.65rem 0.75rem;
-  min-height: 44px;
-  justify-content: flex-start;
-  font-size: 0.89rem;
-}
-.sort-options svg {
-  width: 1.12rem;
-}
-.sort-options button:hover {
-  background: #ffffff0c;
-}
-.sort-options button[aria-checked="true"] {
-  background: #a788ff22;
-  color: #d8caff;
-}
-.sort-options button svg:last-child:not(:first-child) {
-  margin-left: auto;
-}
 .tools:has(+ .media-filters) {
   margin-bottom: 0.95rem;
 }

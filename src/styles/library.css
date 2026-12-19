@@ -771,6 +771,35 @@ input[type="checkbox"] {
   white-space: nowrap;
 }
 
+@media (max-width: 700px) {
+  .cast-section {
+    margin-top: 1.4rem;
+  }
+
+  .cast-track {
+    gap: 0.6rem;
+  }
+
+  .cast-card {
+    flex: 0 0 4.75rem;
+    gap: 0.2rem;
+  }
+
+  .cast-avatar {
+    width: 3.6rem;
+    height: 3.6rem;
+    font-size: 1rem;
+  }
+
+  .cast-card b {
+    font-size: 0.74rem;
+  }
+
+  .cast-card small {
+    font-size: 0.66rem;
+  }
+}
+
 .extras-row {
   display: flex;
   flex-wrap: wrap;

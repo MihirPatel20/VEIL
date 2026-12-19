@@ -1,3 +1,4 @@
+import { Tooltip } from "../components/Tooltip.jsx";
 import { Artwork } from "../components/Artwork.jsx";
 import { useEffect, useState } from "react";
 import { api, art, fields, list } from "../services/api.js";
@@ -47,12 +48,12 @@ function Hero({ items }) {
     >
       <Backdrop item={i} />
       <div className="heroBody" key={i.Id}>
-        <a href={"#" + itemPath(i)} className="logo" title={i.Name}>
+        <Tooltip as="a" href={"#" + itemPath(i)} className="logo" title={i.Name}>
           {i.ImageTags?.Logo && (
             <Artwork src={art(i, "Logo", 900)} alt={i.Name} />
           )}
           <h1>{i.Name}</h1>
-        </a>
+        </Tooltip>
         <Meta item={i} />
         <div className="actions">
           <PlayButton item={i} hero />
@@ -73,6 +74,22 @@ function Hero({ items }) {
       )}
     </header>
   );
+}
+export const homeRows = {
+  resume: "Continue Watching",
+  recent: "Recently Added",
+  next: "Next Up",
+  because: "Because You Watched",
+  libraries: "Libraries",
+};
+export function rowOrder(order) {
+  const keys = Object.keys(homeRows);
+  return [
+    ...new Set([
+      ...(Array.isArray(order) ? order.filter((k) => keys.includes(k)) : []),
+      ...keys,
+    ]),
+  ];
 }
 function Home() {
   const {
@@ -144,13 +161,28 @@ function Home() {
   return (
     <div className={featured.length ? "home" : "page"}>
       {featured.length ? <Hero items={featured.map(patch)} /> : <h1>Home</h1>}
-      {showResume && <Rail name="Continue Watching" items={resume} />}
-      {showRecent && <Rail name="Recently Added" items={recent} />}
-      {showNextUp && <Rail name="Next Up" items={next} />}
-      {showBecause && because?.length > 0 && becauseName && (
-        <Rail name={"Because You Watched " + becauseName} items={because} />
-      )}
-      {showLibraries && <Libraries items={views} />}
+      {rowOrder(prefs.homeOrder).map((key) => {
+        if (key === "libraries")
+          return showLibraries && <Libraries key={key} items={views} />;
+        if (key === "because")
+          return (
+            showBecause &&
+            !!becauseName && (
+              <Rail
+                key={key}
+                name={"Because You Watched " + becauseName}
+                items={because}
+              />
+            )
+          );
+        return (
+          <Rail
+            key={key}
+            name={homeRows[key]}
+            items={{ resume, recent, next }[key]}
+          />
+        );
+      })}
     </div>
   );
 }

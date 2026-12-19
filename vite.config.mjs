@@ -11,6 +11,7 @@ const proxyTarget = {
 
 const proxy = {
   "/login": proxyTarget,
+  "/quick": proxyTarget,
   "/logout": proxyTarget,
   "/jf": proxyTarget,
 };

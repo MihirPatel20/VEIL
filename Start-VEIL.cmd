@@ -14,7 +14,17 @@ if errorlevel 1 (
   exit /b 1
 )
 if not defined PORT set "PORT=4317"
-node -e "const s=require('node:net').createServer();s.on('error',e=>{console.error('Cannot start VEIL on port',process.env.PORT,e.code);process.exit(1)});s.listen(Number(process.env.PORT),'127.0.0.1',()=>s.close())"
+set "TS_IP="
+where tailscale.exe >nul 2>nul
+if not errorlevel 1 (
+  for /f "tokens=1" %%i in ('tailscale.exe ip -4 2^>nul') do if not defined TS_IP set "TS_IP=%%i"
+)
+if defined TS_IP (
+  if not defined HOST set "HOST=0.0.0.0"
+  if not defined VEIL_HOSTS set "VEIL_HOSTS=%TS_IP%"
+  echo Tailscale detected: http://%TS_IP%:%PORT%
+)
+node -e "const s=require('node:net').createServer();s.on('error',e=>{console.error('Cannot start VEIL on port',process.env.PORT,e.code);process.exit(1)});s.listen(Number(process.env.PORT),process.env.HOST||'127.0.0.1',()=>s.close())"
 if errorlevel 1 (
   echo If VEIL is already running, stop it with Ctrl+C before restarting.
   pause

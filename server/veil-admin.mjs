@@ -109,7 +109,229 @@ export async function veilAdmin(req, res, { server, authorization }) {
         );
       return send(200, { ok: true });
     }
+    if (action === "POST password") {
+      if (
+        typeof input.current !== "string" ||
+        typeof input.next !== "string" ||
+        !input.next ||
+        input.next === input.current
+      )
+        throw failure(400, "Enter a different password.");
+      await call(
+        "/Users/Password?userId=" + encodeURIComponent(me.Id),
+        "POST",
+        { CurrentPw: input.current, NewPw: input.next, ResetPassword: false },
+      );
+      return send(200, { ok: true });
+    }
+    if (action === "POST rename-playlist") {
+      if (
+        !/^[a-f0-9-]{32,36}$/i.test(input.id) ||
+        typeof input.name !== "string" ||
+        !input.name.trim() ||
+        input.name.length > 180
+      )
+        throw failure(400, "Invalid playlist or name.");
+      const path = "/Playlists/" + input.id;
+      const current = await call(path);
+      if (current.UserId && current.UserId !== me.Id && !admin)
+        throw failure(403, "Owner access required.");
+      await call(path, "POST", { Name: input.name.trim() });
+      const updated = await call("/Items/" + input.id + "?userId=" + me.Id);
+      if (updated.Name !== input.name.trim())
+        throw failure(409, "Could not verify the updated name.");
+      return send(200, { ok: true });
+    }
     if (!admin) throw failure(403, "Administrator access required.");
+    if (action === "POST create-user") {
+      if (
+        typeof input.name !== "string" ||
+        !input.name.trim() ||
+        input.name.length > 100 ||
+        typeof input.password !== "string" ||
+        !input.password
+      )
+        throw failure(400, "Enter a name and initial password.");
+      const created = await call("/Users/New", "POST", {
+        Name: input.name.trim(),
+        Password: input.password,
+      });
+      if (!created?.Id)
+        throw failure(502, "Creation unconfirmed. Refresh users.");
+      return send(200, { ok: true });
+    }
+    const permissions = [
+      "EnableMediaPlayback",
+      "EnableContentDownloading",
+      "EnableVideoPlaybackTranscoding",
+      "EnableAudioPlaybackTranscoding",
+      "EnableLiveTvAccess",
+      "EnableLiveTvManagement",
+      "EnableRemoteAccess",
+      "EnableAllFolders",
+    ];
+    if (action === "GET permissions" || action === "POST permissions") {
+      const id =
+        action === "GET permissions" ? url.searchParams.get("id") : input.id;
+      if (!/^[a-f0-9-]{32,36}$/i.test(id) || id === me.Id)
+        throw failure(400, "Select a different account.");
+      const target = await call("/Users/" + id);
+      if (target.Id !== id || !target.Policy || target.Policy.IsAdministrator)
+        throw failure(403, "Only non-admin profiles can be edited.");
+      const policy = target.Policy;
+      const rev = createHash("sha256")
+        .update(JSON.stringify(policy))
+        .digest("hex");
+      const folders = (await call("/Library/VirtualFolders"))
+        .filter((f) => f.ItemId)
+        .map((f) => ({ id: f.ItemId, name: f.Name }));
+      if (action === "GET permissions")
+        return send(200, {
+          rev,
+          folders,
+          enabled: policy.EnabledFolders || [],
+          flags: Object.fromEntries(
+            permissions.map((k) => [k, policy[k] === true]),
+          ),
+        });
+      if (input.rev !== rev)
+        throw failure(409, "Policy changed. Reopen permissions.");
+      if (
+        !Array.isArray(input.enabled) ||
+        input.enabled.some((v) => !folders.some((f) => f.id === v)) ||
+        permissions.some((k) => typeof input.flags?.[k] !== "boolean")
+      )
+        throw failure(400, "Invalid permissions.");
+      for (const k of permissions) policy[k] = input.flags[k];
+      policy.EnabledFolders = input.enabled;
+      await call("/Users/" + id + "/Policy", "POST", policy);
+      return send(200, { ok: true });
+    }
+    if (action === "POST library") {
+      if (
+        typeof input.name !== "string" ||
+        !input.name.trim() ||
+        input.name.length > 100 ||
+        /[\\/]/.test(input.name) ||
+        ![
+          "movies",
+          "tvshows",
+          "music",
+          "books",
+          "homevideos",
+          "musicvideos",
+        ].includes(input.kind) ||
+        typeof input.path !== "string" ||
+        !input.path.trim()
+      )
+        throw failure(400, "Check the library name, type and server folder.");
+      const q = new URLSearchParams({
+        name: input.name.trim(),
+        collectionType: input.kind,
+        refreshLibrary: "false",
+      });
+      await call("/Library/VirtualFolders?" + q, "POST", {
+        LibraryOptions: { PathInfos: [{ Path: input.path.trim() }] },
+      });
+      return send(200, { ok: true });
+    }
+    if (action === "POST library-options") {
+      const folder = (await call("/Library/VirtualFolders")).find(
+        (x) => x.ItemId && x.ItemId === input.id && x.Name === input.name,
+      );
+      if (!folder?.LibraryOptions || typeof input.monitor !== "boolean")
+        throw failure(409, "Library changed. Reload and try again.");
+      await call("/Library/VirtualFolders/LibraryOptions", "POST", {
+        Id: folder.ItemId,
+        LibraryOptions: {
+          ...folder.LibraryOptions,
+          EnableRealtimeMonitor: input.monitor,
+        },
+      });
+      return send(200, { ok: true });
+    }
+    if (action === "GET inventory") {
+      const sections = {
+        users: [
+          "/Users",
+          (x) => ({
+            id: !x.Policy?.IsAdministrator && x.Id !== me.Id ? x.Id : null,
+            title: x.Name,
+            detail: [
+              x.Policy?.IsAdministrator ? "Administrator" : "User",
+              x.Policy?.IsDisabled ? "Disabled" : "Enabled",
+              x.Policy?.EnableAllFolders
+                ? "All libraries"
+                : "Selected libraries",
+            ].join(" · "),
+          }),
+        ],
+        devices: [
+          "/Devices",
+          (x) => ({
+            title: x.Name || x.AppName,
+            detail: [x.AppName, x.AppVersion, x.LastUserName]
+              .filter(Boolean)
+              .join(" · "),
+          }),
+        ],
+        plugins: [
+          "/Plugins",
+          (x) => ({ title: x.Name, detail: [x.Version, x.Status].join(" · ") }),
+        ],
+        activity: [
+          "/System/ActivityLog/Entries?limit=40",
+          (x) => ({ title: x.Name, detail: x.Date }),
+        ],
+        libraries: [
+          "/Library/VirtualFolders",
+          (x) => ({
+            id: x.ItemId,
+            monitor: x.LibraryOptions?.EnableRealtimeMonitor,
+            title: x.Name,
+            detail: x.CollectionType || "Mixed",
+          }),
+        ],
+        logs: [
+          "/System/Logs",
+          (x) => ({
+            title: x.Name,
+            detail: Math.ceil((x.Size || 0) / 1024) + " KB",
+          }),
+        ],
+      };
+      const key = url.searchParams.get("section");
+      if (!Object.hasOwn(sections, key))
+        throw failure(400, "Unknown inventory section.");
+      const [path, project] = sections[key];
+      const result = await call(path);
+      return send(200, (result.Items || result).map(project));
+    }
+    if (action === "POST session") {
+      const current = (await call("/Sessions")).find(
+        (s) => s.Id === input.id && s.UserId === input.owner,
+      );
+      if (!current || !current.Id || !/^[a-z0-9-]+$/i.test(current.Id))
+        throw failure(409, "Session changed. Refresh the dashboard.");
+      const prefix = "/Sessions/" + current.Id;
+      if (input.command === "stop") {
+        if (!input.item || current.NowPlayingItem?.Id !== input.item)
+          throw failure(409, "Playback changed. Refresh the dashboard.");
+        await call(prefix + "/Playing/Stop", "POST");
+      } else if (
+        input.command === "message" &&
+        typeof input.text === "string" &&
+        input.text.trim() &&
+        input.text.length <= 300
+      ) {
+        await call(prefix + "/Message", "POST", {
+          Header: "VEIL",
+          Text: input.text.trim(),
+          TimeoutMs: 8000,
+        });
+      } else throw failure(400, "Invalid session command.");
+      return send(200, { ok: true });
+    }
     if (action === "GET dashboard") {
       const [system, sessions, users, tasks] = await Promise.all([
         call("/System/Info"),
@@ -124,6 +346,10 @@ export async function veilAdmin(req, res, { server, authorization }) {
         sessions: sessions
           .filter((x) => x.UserName)
           .map((x) => ({
+            id: x.Id,
+            owner: x.UserId,
+            item: x.NowPlayingItem?.Id,
+            remote: x.SupportsRemoteControl,
             user: x.UserName,
             device: x.DeviceName,
             client: x.Client,
@@ -149,7 +375,9 @@ export async function veilAdmin(req, res, { server, authorization }) {
     if (action === "POST task") {
       if (
         typeof input.id !== "string" ||
-        !/^([a-f\d]{32}|[a-f\d]{8}(-[a-f\d]{4}){3}-[a-f\d]{12})$/i.test(input.id)
+        !/^([a-f\d]{32}|[a-f\d]{8}(-[a-f\d]{4}){3}-[a-f\d]{12})$/i.test(
+          input.id,
+        )
       )
         throw failure(400, "Invalid task ID.");
       await call("/ScheduledTasks/Running/" + input.id, "POST");

@@ -1,3 +1,4 @@
+import { Explore, Playlist } from "../pages/Explore.jsx";
 import AmbientBackground from "../components/AmbientBackground.jsx";
 import MobileNavigation from "../components/MobileNavigation.jsx";
 import Player from "../components/Player.jsx";
@@ -25,7 +26,10 @@ function Shell({ user, logout }) {
     ),
     [downloads, remember] = useState(() => loadStored(key + "-downloads", [])),
     [userConfig, setUserConfig] = useState(() => user.Configuration || null);
+  const trackOverrides = useRef(new Map());
+  const launch = useRef(0);
   const pending = useRef(new Set());
+  const writes = useRef(Promise.resolve());
   const displayPrefsRef = useRef(null);
   const dirtyKeysRef = useRef(new Set());
   const [route, rawId] = path.split("/");
@@ -50,7 +54,7 @@ function Shell({ user, logout }) {
     })
       .then((dp) => {
         if (!active || !dp) return;
-        displayPrefsRef.current = dp;
+        if (!dirtyKeysRef.current.size) displayPrefsRef.current = dp;
         const raw = dp.CustomPrefs?.veil_prefs;
         if (!raw) return;
         const parsed = JSON.parse(raw);
@@ -96,16 +100,22 @@ function Shell({ user, logout }) {
       },
     };
     displayPrefsRef.current = payload;
-    api(
-      "/DisplayPreferences/usersettings",
-      { userId: user.Id, client: "veil" },
-      "POST",
-      payload,
-    ).catch(() => {});
+    writes.current = writes.current
+      .then(() =>
+        api(
+          "/DisplayPreferences/usersettings",
+          { userId: user.Id, client: "veil" },
+          "POST",
+          payload,
+        ),
+      )
+      .catch(() => tell("Preferences saved locally. Server sync failed."));
   }
   useEffect(() => {
     function change() {
       history.replaceState({ veil: true }, "");
+      launch.current++;
+      trackOverrides.current.clear();
       routeTo(location.hash.slice(1) || "home");
       setPlaying(null);
       scrollTo(0, 0);
@@ -171,8 +181,57 @@ function Shell({ user, logout }) {
     localStorage[key + "-downloads"] = JSON.stringify(records);
     tell("Download requested");
   }
-  const play = (item, restart = false) => setPlaying({ item, restart });
+  async function play(item, restart = false, remaining = null) {
+    if (!item?.Id || item.IsMissing || item.LocationType === "Virtual")
+      return tell("This title is unavailable.");
+    const serial = ++launch.current;
+    let full = item;
+    try {
+      const result = await api(
+        "/Items/" + item.Id,
+        {
+          userId: user.Id,
+          fields: "MediaSources,MediaStreams,Chapters,Trickplay,Overview",
+        },
+        "GET",
+        undefined,
+        AbortSignal.timeout(6000),
+      );
+      if (result?.Id === item.Id) full = { ...item, ...result };
+    } catch (e) {
+      if (launch.current === serial)
+        tell("Playback details unavailable. Trying the selected item.");
+    }
+    if (launch.current === serial) {
+      const overrides = trackOverrides.current.get(item.Id);
+      trackOverrides.current.clear();
+      setPlaying({
+        item: { ...patch(full), overrides },
+        restart,
+        remaining,
+        serial,
+      });
+    }
+  }
+  function playList(items, shuffle = false) {
+    const list = items.filter(
+      (i) =>
+        i.Id &&
+        !i.IsMissing &&
+        i.LocationType !== "Virtual" &&
+        (i.MediaType === "Video" ||
+          ["Video", "Episode", "Movie", "MusicVideo"].includes(i.Type)),
+    );
+    if (!list.length) return tell("No playable videos in this list.");
+    if (shuffle)
+      for (let i = list.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [list[i], list[j]] = [list[j], list[i]];
+      }
+    play(list[0], true, list.slice(1));
+  }
   function close() {
+    launch.current++;
     setPlaying(null);
     merge({});
     bump((n) => n + 1);
@@ -182,6 +241,8 @@ function Shell({ user, logout }) {
       value={{
         user,
         play,
+        playList,
+        trackOverrides,
         change,
         patch,
         prefs,
@@ -204,7 +265,11 @@ function Shell({ user, logout }) {
           avatar={<Avatar />}
         />
         <main key={path + refresh}>
-          {route === "item" && id ? (
+          {route === "explore" ? (
+            <Explore />
+          ) : route === "playlist" && id ? (
+            <Playlist id={id} />
+          ) : route === "item" && id ? (
             <Details id={id} />
           ) : [
               "search",
@@ -233,14 +298,21 @@ function Shell({ user, logout }) {
       )}
       {playing && (
         <Player
-          key={playing.item.Id}
+          key={playing.serial}
           {...playing}
           user={user}
           userConfig={userConfig}
           prefs={prefs}
           updatePrefs={updatePrefs}
           close={close}
-          next={play}
+          next={(item) => {
+            if (launch.current === playing.serial)
+              play(
+                item,
+                playing.remaining !== null,
+                playing.remaining?.slice(1) ?? null,
+              );
+          }}
         />
       )}
     </SessionContext.Provider>

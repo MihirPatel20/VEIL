@@ -1,4 +1,5 @@
 import {
+  Compass,
   House,
   Search,
   Film,
@@ -15,6 +16,7 @@ const nav = [
   ["search", "Search", Search],
   ["movies", "Movies", Film],
   ["tv", "TV Shows", Tv],
+  ["explore", "Explore", Compass],
   ["collections", "Collections", Layers],
   ["watchlist", "Watchlist", Bookmark],
   ["downloads", "Downloads", Download],
@@ -22,6 +24,6 @@ const nav = [
   ["settings", "Settings", Settings],
 ];
 const go = (path) => (location.hash = path);
-const itemPath = (i) => "item/" + i.Id;
+const itemPath = (i) => (i.Type === "Playlist" ? "playlist/" : "item/") + i.Id;
 
 export { nav, go, itemPath };

@@ -1,0 +1,153 @@
+.veil-dropdown {
+  display: inline-flex;
+  min-width: 0;
+  max-width: 100%;
+  vertical-align: middle;
+}
+.veil-dropdown-trigger {
+  min-width: 0;
+  max-width: 100%;
+  gap: 0.55rem;
+  justify-content: space-between;
+  min-height: 40px;
+  text-align: left;
+  background: #181724;
+  border: 1px solid #ffffff24;
+  padding: 0.45rem 0.7rem;
+  font-size: 0.88rem;
+  border-radius: 0.55rem;
+}
+.veil-dropdown-trigger[aria-expanded="true"] {
+  background: #292438;
+  border-color: #b99af0;
+}
+.veil-dropdown-value {
+  min-width: 0;
+  text-overflow: ellipsis;
+  overflow: hidden;
+  white-space: nowrap;
+}
+.veil-dropdown-chevron {
+  width: 0.9rem;
+  height: 0.9rem;
+  flex: none;
+  color: #c2b9d6;
+}
+.veil-dropdown-menu {
+  position: fixed;
+  inset: auto;
+  margin: 0;
+  box-sizing: border-box;
+  padding: 0.35rem;
+  overflow: auto;
+  overscroll-behavior: contain;
+  border-radius: 0.65rem;
+  border: 1px solid #9c88c75c;
+  background: #201e2d;
+  color: #f3f0f8;
+  box-shadow: 0 12px 35px #0009;
+  scrollbar-width: thin;
+}
+.veil-dropdown-menu .veil-dropdown-option {
+  display: flex;
+  width: 100%;
+  min-height: 40px;
+  padding: 0.55rem 0.65rem;
+  justify-content: flex-start;
+  align-items: center;
+  gap: 0.65rem;
+  text-align: left;
+  overflow-wrap: anywhere;
+  white-space: normal;
+  line-height: 1.3;
+  font-size: 0.85rem;
+  border: 0;
+  border-radius: 0.35rem;
+  background: transparent;
+  color: inherit;
+}
+.veil-dropdown-option span {
+  flex: 1;
+  min-width: 0;
+}
+.veil-dropdown-option svg {
+  flex: none;
+  width: 1rem;
+  height: 1rem;
+}
+.veil-dropdown-menu .veil-dropdown-option[aria-selected="true"] {
+  background: #9d79e32b;
+  color: #e1cdff;
+}
+.veil-dropdown-menu .veil-dropdown-option:hover,
+.veil-dropdown-menu .veil-dropdown-option:focus-visible {
+  background: #b49be633;
+  outline: 1px solid #cdb5ff80;
+  outline-offset: -1px;
+}
+.veil-dropdown.row {
+  display: flex;
+  width: 100%;
+}
+.veil-dropdown.row .veil-dropdown-trigger {
+  width: 100%;
+  background: transparent;
+  border-color: transparent;
+  padding: 0.37rem 0.35rem;
+  gap: 0.55rem;
+  min-height: 2.05rem;
+}
+.veil-dropdown.row .veil-dropdown-trigger:hover,
+.veil-dropdown.row .veil-dropdown-trigger[aria-expanded="true"] {
+  background: #a78bfa22;
+}
+.veil-dropdown.row .veil-dropdown-label {
+  flex: none;
+}
+.veil-dropdown.row .veil-dropdown-value {
+  flex: 1;
+  text-align: right;
+  color: #d4ccdf;
+  font-size: 0.8rem;
+}
+.veil-dropdown.row .veil-dropdown-trigger > svg:first-child {
+  width: 1.15rem;
+  height: 1.15rem;
+  flex: none;
+}
+.veil-dropdown.row .veil-dropdown-chevron {
+  width: 0.8rem;
+  height: 0.8rem;
+}
+.browse-filters .veil-dropdown-trigger {
+  min-height: 36px;
+  border-radius: 999px;
+  font-size: 0.82rem;
+}
+.list-editor .veil-dropdown,
+.list-editor .veil-dropdown-trigger {
+  width: 100%;
+}
+.setting .veil-dropdown {
+  margin-left: auto;
+  max-width: 55%;
+}
+.veil-tooltip {
+  position: fixed;
+  inset: auto;
+  margin: 0;
+  padding: 0.36rem 0.65rem;
+  max-width: min(22rem, calc(100vw - 16px));
+  color: #f5f0ff;
+  background: #211d30;
+  border: 1px solid #a18ac95e;
+  border-radius: 0.38rem;
+  box-shadow: 0 5px 18px #0008;
+  font: inherit;
+  font-size: 0.75rem;
+  line-height: 1.35;
+  text-align: center;
+  overflow-wrap: anywhere;
+  pointer-events: none;
+  z-index: 10000;
+}
